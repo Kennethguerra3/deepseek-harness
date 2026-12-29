@@ -21,6 +21,13 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     /** Optional account login choice before the credential editor. */
     'settings.models.sign-in': { kind: 'single'; scope: 'root'; owner: { complete: () => void; useApiKey: () => void } }
     /**
+     * Ordered extension area at the end of the provider list, before the add controls, for model routes that use an
+     * account signed in outside dsh instead of an API key, such as a subscription CLI. Each entry renders one `<li>`
+     * card and owns all of it, including the switch that turns its route on and off, so the card stays visible while
+     * the route is off. Without a registrant the area renders nothing.
+     */
+    'settings.models.account-routes': { kind: 'list'; scope: 'root'; owner: ModelsAccountRoutesOwnerProps }
+    /**
      * Ordered extension area after the provider rows and the add controls.
      * Without a registrant the area renders nothing.
      */
@@ -36,6 +43,12 @@ export interface ProviderCardExtrasOwnerProps {
   configured: boolean
   /** Whether the row's referenced api-key credential is confirmed configured (the page's credential join). */
   keyConfigured: boolean
+}
+
+/** Owner share of the account-routes area (the section supplies nothing). */
+export interface ModelsAccountRoutesOwnerProps {
+  /** Marker field: account-route owner props are intentionally empty. */
+  children?: never
 }
 
 /** Owner share of the footer area (the section supplies nothing). */

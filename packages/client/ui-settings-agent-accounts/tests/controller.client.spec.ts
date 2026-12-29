@@ -112,6 +112,28 @@ describe('AgentAccountsController', () => {
     expect(controller.store.getSnapshot().accounts).toEqual([current])
   })
 
+  it('reads again after a plugin change once it has read, and drops the answer of the read it superseded', async () => {
+    const { list, controller } = scripted()
+    controller.changed()
+    expect(list).not.toHaveBeenCalled()
+
+    const before = Promise.withResolvers<RemoteResult<AgentAccountsView>>()
+    list.mockReturnValueOnce(before.promise)
+    const first = controller.load()
+    const registered = entry(CLAUDE, { state: 'signed-in', method: 'subscription' })
+    list.mockResolvedValueOnce(ok({ accounts: [registered] }))
+    controller.changed()
+    expect(list).toHaveBeenCalledTimes(2)
+    before.resolve(ok({ accounts: [] }))
+    await first
+    await vi.waitFor(() => { expect(controller.store.getSnapshot()).toMatchObject({ phase: 'ready', accounts: [registered] }) })
+
+    list.mockResolvedValueOnce(ok({ accounts: [] }))
+    await controller.reload()
+    expect(controller.store.getSnapshot().accounts).toEqual([])
+    expect(list).toHaveBeenCalledTimes(3)
+  })
+
   it('ignores every answer after dispose', async () => {
     const { list, controller } = scripted()
     const answer = Promise.withResolvers<RemoteResult<AgentAccountsView>>()
@@ -121,5 +143,31 @@ describe('AgentAccountsController', () => {
     answer.resolve(ok({ accounts: [entry(CLAUDE, { state: 'signed-out' })] }))
     await pending
     expect(controller.store.getSnapshot()).toMatchObject({ phase: 'loading', accounts: [] })
+  })
+
+  it('calls the Host no more after dispose', async () => {
+    const { list, refresh, controller } = scripted()
+    list.mockResolvedValue(ok({ accounts: [entry(CLAUDE, { state: 'signed-out' })] }))
+    await controller.load()
+    controller.dispose()
+    controller.changed()
+    await controller.load()
+    await controller.reload()
+    await controller.reconnect()
+    await controller.refresh(CLAUDE)
+    expect(list).toHaveBeenCalledTimes(1)
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it('settles a read and a re-check whose call throws', async () => {
+    const { list, refresh, controller } = scripted()
+    list.mockRejectedValueOnce(new Error('connection lost'))
+    await controller.load()
+    expect(controller.store.getSnapshot().phase).toBe('failed')
+    list.mockResolvedValueOnce(ok({ accounts: [entry(CLAUDE, { state: 'signed-out' })] }))
+    await controller.load()
+    refresh.mockImplementationOnce(() => { throw new Error('namespace gone') })
+    await controller.refresh(CLAUDE)
+    expect(controller.store.getSnapshot()).toMatchObject({ phase: 'ready', refreshing: [], refreshFailed: [CLAUDE] })
   })
 })

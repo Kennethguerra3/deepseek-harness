@@ -1,5 +1,5 @@
 /** Sign-in status of the agent CLIs for the settings page: one list read and a re-check per CLI. */
-import type { ClientRemote } from '@deepseek-ai/dsh-api-remotes/client'
+import type { ClientRemote, RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type { AgentAccountEntry, AgentCliId } from '@deepseek-ai/dsh-agent-accounts/types'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 
@@ -20,12 +20,33 @@ export interface AgentAccountsState {
 
 const INITIAL: AgentAccountsState = { phase: 'idle', accounts: [], refreshing: [], refreshFailed: [] }
 
-/** Reads the registered CLIs and re-checks one at a time; answers from a replaced connection are dropped. */
+/**
+ * Call the Host and turn a call that throws, as one on a namespace that has gone away can, into no answer, so every
+ * operation settles its own progress state.
+ * @param call - starts the Remote call.
+ * @returns The answer's value, or undefined when the Host refused the call or never answered it.
+ */
+export async function valueOf<T extends object>(call: () => Promise<RemoteResult<T>>): Promise<T | undefined> {
+  try {
+    const answer = await call()
+    return answer.ok ? answer.value : undefined
+  } catch (_noAnswer) {
+    // The caller shows the same failed state and retry as for a refused call.
+    return undefined
+  }
+}
+
+/**
+ * Reads the registered CLIs and re-checks one at a time; answers from a replaced connection, or from a list read a
+ * later one superseded, are dropped.
+ */
 export class AgentAccountsController {
   /** Observable page state. */
   readonly store: SnapshotStore<AgentAccountsState> = createSnapshotStore(INITIAL)
   private loading: Promise<void> | undefined
   private generation = 0
+  private reads = 0
+  private disposed = false
 
   constructor(private readonly remote: AgentAccountsRemote) {}
 
@@ -38,6 +59,7 @@ export class AgentAccountsController {
    * @returns Once the read settles; a failure lands in `phase` and keeps the accounts already shown.
    */
   load(): Promise<void> {
+    if (this.disposed) return Promise.resolve()
     if (this.loading !== undefined) return this.loading
     const loading = this.readList().finally(() => {
       if (this.loading === loading) this.loading = undefined
@@ -46,13 +68,29 @@ export class AgentAccountsController {
     return loading
   }
 
+  /**
+   * Read every CLI's status again, superseding a read already running: its answer may predate a plugin that has
+   * since registered or withdrawn a CLI.
+   * @returns Once the new read settles.
+   */
+  reload(): Promise<void> {
+    this.loading = undefined
+    return this.load()
+  }
+
+  /** Read again after the Host's plugins changed, unless the page has never read. */
+  changed(): void {
+    if (this.store.getSnapshot().phase !== 'idle') void this.reload()
+  }
+
   private async readList(): Promise<void> {
     const generation = this.generation
+    const read = ++this.reads
     if (this.store.getSnapshot().phase !== 'ready') this.patch({ phase: 'loading' })
-    const result = await this.remote.list()
-    if (generation !== this.generation) return
-    if (result.ok) this.patch({ phase: 'ready', accounts: result.value.accounts, refreshFailed: [] })
-    else this.patch({ phase: 'failed' })
+    const view = await valueOf(() => this.remote.list())
+    if (generation !== this.generation || read !== this.reads) return
+    if (view === undefined) this.patch({ phase: 'failed' })
+    else this.patch({ phase: 'ready', accounts: view.accounts, refreshFailed: [] })
   }
 
   /**
@@ -62,18 +100,15 @@ export class AgentAccountsController {
    */
   async refresh(id: AgentCliId): Promise<void> {
     const before = this.store.getSnapshot()
-    if (before.refreshing.includes(id)) return
+    if (this.disposed || before.refreshing.includes(id)) return
     const generation = this.generation
     this.patch({ refreshing: [...before.refreshing, id], refreshFailed: before.refreshFailed.filter(other => other !== id) })
-    const result = await this.remote.refresh(id)
+    const checked = await valueOf(() => this.remote.refresh(id))
     if (generation !== this.generation) return
     const state = this.store.getSnapshot()
     const refreshing = state.refreshing.filter(other => other !== id)
-    if (result.ok) {
-      this.patch({ refreshing, accounts: state.accounts.map(entry => entry.id === id ? result.value : entry) })
-    } else {
-      this.patch({ refreshing, refreshFailed: [...state.refreshFailed, id] })
-    }
+    if (checked === undefined) this.patch({ refreshing, refreshFailed: [...state.refreshFailed, id] })
+    else this.patch({ refreshing, accounts: state.accounts.map(entry => entry.id === id ? checked : entry) })
   }
 
   /**
@@ -88,8 +123,9 @@ export class AgentAccountsController {
     await this.load()
   }
 
-  /** Ignore every answer that arrives after the page's plugin unloads. */
+  /** Ignore every answer that arrives after the page's plugin unloads, and call the Host no more. */
   dispose(): void {
+    this.disposed = true
     this.generation++
   }
 }

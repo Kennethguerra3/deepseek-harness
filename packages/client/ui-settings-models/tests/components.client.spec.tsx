@@ -1230,6 +1230,10 @@ describe('ModelsSection', () => {
     expect(renderSlot.mock.calls.filter(call => call[0] === 'settings.models.footer')).toEqual([
       ['settings.models.footer', {}],
     ])
+    // The account-routes seat renders once, closing the provider list.
+    expect(renderSlot.mock.calls.filter(call => call[0] === 'settings.models.account-routes')).toEqual([
+      ['settings.models.account-routes', {}],
+    ])
   })
 
   it('dispatches the provider-card seat inside the first-run setup card', async () => {
