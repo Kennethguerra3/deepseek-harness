@@ -20,6 +20,7 @@ import { AgentTerminalOpener, type AgentTerminalOpenerInjected } from './AgentTe
 // import { TerminalRecovery, type TerminalRecoveryInjected } from './TerminalRecovery.tsx'
 // import { TerminalCleanup, type TerminalCleanupInjected } from './TerminalCleanup.tsx'
 import type { TerminalInjected } from './face.ts'
+import type { TerminalBlockDirection } from './terminal-blocks.ts'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 
 /** Services needed by the terminal's two sidebar seats. */
@@ -107,6 +108,44 @@ export function apply(ctx: Context): void {
       return open === undefined ? { status: 'blocked', reason: t('shortcut.noTerminal') } : { status: 'handled', run: open }
     },
   }), 'ui-sidebar-terminal: find shortcut')
+  // The step between command blocks of each terminal page on screen, keyed as the find bars are.
+  const steppers = new Map<string, (direction: TerminalBlockDirection) => boolean>()
+  // Arrow keys with one modifier are reserved on Linux, so that platform has no default. Windows and macOS Desktop take
+  // the key wherever focus is, so the command steps the terminal page the sidebar command target names, as find does;
+  // the Web reads it only from the terminal, where Primary+Shift+Arrow does not select editor text.
+  const blockCommands = [
+    { direction: 'previous', code: 'ArrowUp', label: 'block.previous' },
+    { direction: 'next', code: 'ArrowDown', label: 'block.next' },
+  ] as const
+  const blockCommandId = (direction: TerminalBlockDirection): ShortcutCommandId => `terminal.${direction}Block` as ShortcutCommandId
+  const blockCommandIds = new Set(blockCommands.map(({ direction }) => blockCommandId(direction)))
+  const isBlockKey = (event: KeyboardEvent): boolean => {
+    const held = { control: event.ctrlKey, alt: event.altKey, shift: event.shiftKey, meta: event.metaKey }
+    const modifiers = (['control', 'alt', 'shift', 'meta'] as const).filter(name => held[name])
+    // The catalog publishes ARIA keys only for a binding that dispatches: neither unbound nor in conflict.
+    return ctx.shortcuts.catalog.getSnapshot().some(({ id: command, binding, aria }) => blockCommandIds.has(command)
+      && aria !== undefined && binding?.code === event.code && binding.modifiers.join() === modifiers.join())
+  }
+  for (const { direction, code, label } of blockCommands) {
+    ctx.effect(() => ctx.shortcuts.register({
+      id: blockCommandId(direction), label: () => t(label),
+      aliases: [`${direction} command`, `${direction} prompt`],
+      defaults: {
+        'desktop:macos': { code, modifiers: ['primary', 'alt'] },
+        'desktop:windows': { code, modifiers: ['primary', 'alt'] },
+        'web:macos': { code, modifiers: ['primary', 'shift'] },
+        'web:windows': { code, modifiers: ['primary', 'shift'] },
+      },
+      regions: ['terminal'], modals: [],
+      resolve: ({ target: element, modal }) => {
+        if (modal !== null) return { status: 'blocked', reason: t('shortcut.closeDialog') }
+        const target = ctx.sidebarRight.commandTarget(element)
+        const step = target?.tabId === undefined ? undefined : steppers.get(finderKey(target.sessionId, target.tabId))
+        if (step === undefined) return { status: 'blocked', reason: t('shortcut.noTerminal') }
+        return { status: 'handled', run: () => { step(direction) } }
+      },
+    }), `ui-sidebar-terminal: ${direction} block shortcut`)
+  }
   ctx.effect(() => ctx.locale.register(namespace, { zh, en, ja, es, fr, de, ru, pt }), 'ui-sidebar-terminal.copy')
   ctx.effect(() => ctx.sidebarRightTabs.register({
     id, kind: 'terminal', multiple: true, priority: 'builtin', title: () => t('title'),
@@ -132,6 +171,12 @@ export function apply(ctx: Context): void {
       finders.set(entry, open)
       return () => { if (finders.get(entry) === open) finders.delete(entry) }
     },
+    registerBlocks: (key, step) => {
+      const entry = finderKey(sessionId, key)
+      steppers.set(entry, step)
+      return () => { if (steppers.get(entry) === step) steppers.delete(entry) }
+    },
+    isBlockKey,
   })
   ctx.effect(() => ctx.slots.inject('sidebar.right.tab.guide.entry', () => ctx.slots.register({
     name: 'sidebar.right.tab.guide.entry', key: id, locale: namespace,

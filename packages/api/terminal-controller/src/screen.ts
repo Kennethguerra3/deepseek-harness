@@ -25,6 +25,12 @@ export function cursorLineStart(buffer: IBuffer): number {
   return row
 }
 
+/** A cell position in a buffer: absolute row and column. */
+export interface ScreenPoint {
+  readonly row: number
+  readonly col: number
+}
+
 /**
  * Join wrapped rows into logical lines and trim each line's trailing cell padding.
  * @param buffer - active emulator buffer.
@@ -33,16 +39,30 @@ export function cursorLineStart(buffer: IBuffer): number {
  * @returns logical lines in screen order; a range starting inside a wrapped line begins with that row.
  */
 export function renderLines(buffer: IBuffer, from: number, to: number): string[] {
+  return renderRange(buffer, { row: from, col: 0 }, { row: to - 1, col: Number.MAX_SAFE_INTEGER })
+}
+
+/**
+ * Join wrapped rows between two cells into logical lines and trim each line's trailing cell padding.
+ * @param buffer - emulator buffer.
+ * @param from - first cell, inclusive.
+ * @param to - last row, inclusive, ending before its `col` cell.
+ * @returns logical lines in screen order; columns past a row's width select through its end.
+ */
+export function renderRange(buffer: IBuffer, from: ScreenPoint, to: ScreenPoint): string[] {
   const lines: string[] = []
   let current: string | undefined
-  for (let row = Math.max(0, from); row < Math.min(to, buffer.length); row++) {
+  for (let row = Math.max(0, from.row); row <= Math.min(to.row, buffer.length - 1); row++) {
     const line = bufferRow(buffer, row)
+    const start = row === from.row ? Math.min(from.col, line.length) : 0
+    const end = row === to.row ? Math.min(to.col, line.length) : line.length
+    const text = line.translateToString(false, start, end)
     if (current !== undefined && line.isWrapped) {
-      current += line.translateToString(false)
+      current += text
       continue
     }
     if (current !== undefined) lines.push(current.trimEnd())
-    current = line.translateToString(false)
+    current = text
   }
   if (current !== undefined) lines.push(current.trimEnd())
   return lines
@@ -84,14 +104,31 @@ function bufferRow(buffer: IBuffer, row: number): IBufferLine {
 }
 
 function tailWithin(text: string, maxBytes: number): string {
-  const graphemes = Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text), part => part.segment)
+  const parts = Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text), part => part.segment)
   let bytes = 0
-  let start = graphemes.length
+  let start = parts.length
   while (start > 0) {
-    const size = new TextEncoder().encode(graphemes[start - 1]).byteLength
+    const size = new TextEncoder().encode(parts[start - 1]).byteLength
     if (bytes + size > maxBytes) break
     bytes += size
     start--
   }
-  return graphemes.slice(start).join('')
+  return parts.slice(start).join('')
+}
+
+/**
+ * Keep the leading whole graphemes of a text within a UTF-8 byte bound. The work grows with the bound, not the text,
+ * and only the grapheme at the cut is segmented: a terminal program chooses the text and how often it is cut.
+ * @param text - text to bound.
+ * @param maxBytes - maximum UTF-8 bytes of the result.
+ * @returns the longest grapheme-aligned prefix that fits.
+ */
+export function headWithin(text: string, maxBytes: number): string {
+  // A UTF-16 unit takes at least one byte, so this prefix passes the bound unless it is the whole text. The second
+  // unit past the bound keeps a surrogate pair at the cut whole.
+  const prefix = text.slice(0, maxBytes + 2)
+  if (Buffer.byteLength(prefix, 'utf8') <= maxBytes) return text
+  const { read } = new TextEncoder().encodeInto(prefix, new Uint8Array(maxBytes))
+  const cut = new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(prefix).containing(read) as Intl.SegmentData
+  return prefix.slice(0, cut.index)
 }

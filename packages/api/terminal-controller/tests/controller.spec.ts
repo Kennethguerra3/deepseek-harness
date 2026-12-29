@@ -13,8 +13,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TerminalController, type Config } from '../src/index.ts'
 import { inputChannel } from './input.ts'
 import type { RemoteInvocation, PeerId } from '@deepseek-ai/dsh-typert-protocol'
+import { BASH_SCRIPT } from '../src/shell-integration.ts'
 import { resolveShell } from '../src/shells.ts'
-import type { TerminalInput, WebTerminalId } from '../src/types.ts'
+import type { TerminalFrame, TerminalInput, WebTerminalId } from '../src/types.ts'
 
 const roots: Context[] = []
 afterEach(async () => { await Promise.all(roots.splice(0).map(ctx => ctx.fiber.dispose())) })
@@ -1064,4 +1065,107 @@ it.skipIf(process.platform === 'win32')('runs a command typed by the agent in a 
     await ctx.fiber.dispose()
     await rm(cwd, { recursive: true, force: true })
   }
+})
+
+describe('shell integration', () => {
+  const enabled = { enabled: true, maxBlocks: 5, maxCommandBytes: 64, maxBlockTextBytes: 8 }
+  const pwsh = { path: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe', name: 'pwsh.exe', args: ['-NoLogo'] }
+  const bash = { path: '/bin/bash', name: 'bash', args: ['-i'] }
+  const marks = '\x1b]133;A\x07$ \x1b]133;B\x07ls\r\n\x1b]133;C\x07a long output line\r\n\x1b]133;D;0\x07'
+
+  async function snapshotOf(agent: Agent, terminalId: WebTerminalId): Promise<TerminalFrame | undefined> {
+    const abort = new AbortController()
+    const frames = attachController(agent, terminalId, abort.signal)[Symbol.asyncIterator]()
+    try {
+      const first = await frames.next()
+      return first.done === true ? undefined : first.value
+    } finally {
+      abort.abort()
+      await frames.return?.()
+    }
+  }
+
+  it('defaults to enabled bounds and rejects empty bounds', () => {
+    // Loader input is unvalidated; the schema's declared type describes its normalized output.
+    const parse = (input: unknown): Config => TerminalController.Config(input as Config)
+    expect(parse({}).shellIntegration).toEqual({ enabled: true, maxBlocks: 100, maxCommandBytes: 4096, maxBlockTextBytes: 262_144 })
+    expect(parse({ shellIntegration: { enabled: false } }).shellIntegration).toMatchObject({ enabled: false, maxBlocks: 100 })
+    for (const key of ['maxBlocks', 'maxCommandBytes', 'maxBlockTextBytes']) {
+      for (const value of [0, 1.5]) expect(() => parse({ shellIntegration: { [key]: value } })).toThrow()
+    }
+  })
+
+  it('injects the startup script only into the default PowerShell and bash profiles of user terminals', async () => {
+    const powershell = fixture({ shell: pwsh, shellIntegration: enabled })
+    await powershell.controller.create(powershell.agent, request, signal())
+    const calls: readonly (readonly unknown[])[] = powershell.subprocess.spawnTerminal.mock.calls
+    const spec = calls[0]?.[0] as { argv: string[]; env: Record<string, string> }
+    expect(spec.argv.slice(0, 4)).toEqual([pwsh.path, '-NoLogo', '-NoExit', '-EncodedCommand'])
+    expect(Buffer.from(spec.argv[4] ?? '', 'base64').toString('utf16le')).toContain('function global:prompt')
+    expect(spec.env).toEqual({ DSH_SESSION_ID: 'session' })
+    expect(powershell.controller.list(powershell.agent.id)[0]?.shell).toEqual(pwsh)
+
+    const interactive = fixture({ shell: bash, shellIntegration: enabled })
+    await interactive.controller.create(interactive.agent, request, signal())
+    expect(interactive.subprocess.spawnTerminal).toHaveBeenCalledWith(expect.objectContaining({
+      argv: ['/bin/bash', '-i'],
+      env: { DSH_SESSION_ID: 'session', DSH_SHELL_INTEGRATION: BASH_SCRIPT, PROMPT_COMMAND: 'eval "$DSH_SHELL_INTEGRATION"' },
+    }))
+
+    const custom = fixture({ shellIntegration: enabled })
+    await custom.controller.create(custom.agent, request, signal())
+    expect(custom.subprocess.spawnTerminal).toHaveBeenCalledWith(expect.objectContaining({ argv: ['/bin/bash', '--noprofile', '--norc', '-i'], env: { DSH_SESSION_ID: 'session' } }))
+    expect(await snapshotOf(custom.agent, id)).toMatchObject({ type: 'snapshot', blocks: { changed: [], oldest: 1 } })
+  })
+
+  it('launches and streams exactly as before when disabled or absent', async () => {
+    const disabled: Partial<Config>[] = [{ shell: bash, shellIntegration: { ...enabled, enabled: false } }, { shell: bash }]
+    for (const overrides of disabled) {
+      const h = fixture(overrides)
+      await h.controller.create(h.agent, request, signal())
+      expect(h.subprocess.spawnTerminal).toHaveBeenCalledWith(expect.objectContaining({ argv: ['/bin/bash', '-i'], env: { DSH_SESSION_ID: 'session' } }))
+      expect(Object.keys(await snapshotOf(h.agent, id) ?? {})).toEqual(['type', 'sequence', 'screen', 'info', 'writable'])
+      await expect(h.controller.blockText(h.agent, id, 1, 'output')).rejects.toMatchObject({ code: 'terminal/block-unavailable' })
+    }
+  })
+
+  it('leaves Agent terminal launches and frames unchanged', async () => {
+    const { controller, agent, subprocess } = fixture({ shell: bash, shellIntegration: enabled })
+    const terminal = await controller.openForAgent(agent, {
+      title: 'agent', cols: 80, rows: 24, policy: { mode: 'danger-full-access', workspaceRoot: '/workspace' }, preferredShells: [],
+    }, signal())
+    expect(subprocess.spawnTerminal).toHaveBeenCalledWith(expect.objectContaining({ argv: ['/bin/bash', '-i'], env: { DSH_SESSION_ID: 'session' } }))
+    expect(Object.keys(await snapshotOf(agent, terminal.id) ?? {})).toEqual(['type', 'sequence', 'screen', 'info', 'writable'])
+  })
+
+  it('reads block text within the configured bound and validates its arguments', async () => {
+    const { controller, agent, handle } = fixture({ shell: bash, shellIntegration: enabled })
+    await controller.create(agent, request, signal())
+    handle.output.write(marks)
+    await expect.poll(() => controller.blockText(agent, id, 1, 'command').catch(() => undefined)).toMatchObject({ text: 'ls' })
+    expect(await controller.blockText(agent, id, 1, 'output')).toEqual({ text: 'put line', totalLines: 1, lineBegin: 0, lineEnd: 1, truncated: true })
+    await expect(controller.blockText(agent, id, 2, 'output')).rejects.toMatchObject({ code: 'terminal/block-unavailable' })
+    for (const sequence of [0, 1.5, Number.NaN]) {
+      await expect(controller.blockText(agent, id, sequence, 'output')).rejects.toMatchObject({ code: 'gateway/bad-request' })
+    }
+    await expect(controller.blockText(agent, id, 1, 'screen' as 'output')).rejects.toMatchObject({ code: 'gateway/bad-request' })
+    await expect(controller.blockText(agent, 'missing' as WebTerminalId, 1, 'output')).rejects.toMatchObject({ code: 'terminal/unavailable' })
+  })
+
+  it('reports a terminal closed while its block read drains as unavailable', async () => {
+    const { controller, agent, handle } = fixture({ shell: bash, shellIntegration: enabled })
+    await controller.create(agent, request, signal())
+    const input = inputChannel<TerminalInput>()
+    const stream = attachController(agent, id, signal(), input.source)[Symbol.asyncIterator]()
+    await stream.next()
+    const accepted = Promise.withResolvers<undefined>()
+    handle.write.mockImplementationOnce(() => accepted.promise)
+    input.push({ type: 'write', sequence: 1, data: 'ls\r' })
+    await expect.poll(() => handle.write.mock.calls.length).toBe(1)
+    const reading = controller.blockText(agent, id, 1, 'output')
+    await controller.close(agent, id)
+    accepted.resolve(undefined)
+    await expect(reading).rejects.toMatchObject({ code: 'terminal/unavailable' })
+    await stream.return?.()
+  })
 })

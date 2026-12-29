@@ -131,6 +131,7 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'settings/replace': 'owner-only', // owner settings
   'settings/update': 'owner-only', // owner settings
   'terminal/attach': 'owner-only', // owner terminals
+  'terminal/blockText': 'owner-only', // owner terminals
   'terminal/close': 'owner-only', // owner terminals
   'terminal/create': 'owner-only', // owner terminals
   'terminal/environment': 'owner-only', // owner terminals

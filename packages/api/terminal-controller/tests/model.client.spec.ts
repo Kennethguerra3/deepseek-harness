@@ -54,6 +54,7 @@ function fixture(prepareStream?: <Item>(stream: RemoteStream<Item>) => void, inp
     create: vi.fn<TerminalRemote['create']>(async (_sessionId, request) => success({ ...info, id: request.id })),
     close: vi.fn<TerminalRemote['close']>(async () => success(undefined)), rename: vi.fn<TerminalRemote['rename']>(async () => success(undefined)),
     handBack: vi.fn<TerminalRemote['handBack']>(async () => success('returned')),
+    blockText: vi.fn<TerminalRemote['blockText']>(async () => success({ text: 'ls', totalLines: 1, lineBegin: 0, lineEnd: 1, truncated: false })),
     watch: vi.fn<TerminalRemote['watch']>(streamMethod<TerminalRemote['watch']>(async function* (_session, signal) {
       yield* rosterFrames
       await new Promise<void>((resolve) => {
@@ -117,6 +118,34 @@ it('waits for render acknowledgement before publishing subsequent output', async
   await expect.poll(() => model.state.getSnapshot().render?.frame).toMatchObject({ type: 'output', sequence: 1 })
   acknowledge(model)
   await expect.poll(() => model.state.getSnapshot().render?.frame).toMatchObject({ type: 'output', sequence: 2 })
+})
+
+it('delivers block updates with their frames for the screen to place', async () => {
+  const { model, remote } = fixture()
+  const blocks = { changed: [{ sequence: 1, startedAt: 5, command: { text: 'ls', truncated: false }, position: { prompt: 0, output: 1 } }], oldest: 1 }
+  vi.mocked(remote.attach).mockImplementation(streamMethod<TerminalRemote['attach']>(async function* (_sessionId, id, signal) {
+    yield { type: 'snapshot', writable: true, sequence: 0, screen: '', info: { ...info, id }, blocks: { changed: [], oldest: 1 } }
+    yield { type: 'output', sequence: 1, data: '', blocks }
+    await untilAborted(signal)
+  }))
+  await mount(model)
+  await expect.poll(() => model.state.getSnapshot().render?.frame).toMatchObject({ type: 'snapshot', blocks: { changed: [], oldest: 1 } })
+  acknowledge(model)
+  await expect.poll(() => model.state.getSnapshot().render?.frame).toEqual({ type: 'output', sequence: 1, data: '', blocks })
+})
+
+it('reads block text from the Host and leaves the attachment alone when the block is gone', async () => {
+  const { model, remote } = fixture()
+  await connected(model)
+  expect(await model.blockText(3, 'command')).toEqual({ text: 'ls', totalLines: 1, lineBegin: 0, lineEnd: 1, truncated: false })
+  expect(vi.mocked(remote.blockText).mock.calls).toEqual([[sessionId, info.id, 3, 'command']])
+  vi.mocked(remote.blockText).mockResolvedValueOnce({
+    ok: false, error: new RemoteError('terminal/block-unavailable', 'block gone', {}),
+  })
+  expect(await model.blockText(3, 'output')).toBeUndefined()
+  vi.mocked(remote.blockText).mockResolvedValueOnce(failure('request refused'))
+  await expect(model.blockText(3, 'output')).rejects.toThrow('request refused')
+  expect(model.state.getSnapshot()).toMatchObject({ phase: 'connected', writable: true })
 })
 
 it('treats carrier loss as disconnected only for the active attachment', async () => {

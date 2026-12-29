@@ -5,7 +5,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { cleanup, render, waitFor } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'
-import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
+import type { ShortcutBinding, ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { ShortcutRegistry } from '@deepseek-ai/dsh-client-shortcuts/src/client/registry.ts'
 import { createWorkspaceShortcutControls, installWorkspaceShortcuts } from '@deepseek-ai/dsh-client-ui-workspace/src/client/shortcuts.ts'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
@@ -32,7 +32,7 @@ vi.mock('../src/client/terminal.tsx', () => ({ TerminalBody: renderedTerminal })
 
 afterEach(() => { cleanup(); renderedTerminal.mockClear() })
 
-async function mountPlugin(options: { sessions?: unknown; platform?: 'macos' | 'windows' | 'linux' } = {}) {
+async function mountPlugin(options: { sessions?: unknown; platform?: 'macos' | 'windows' | 'linux'; catalog?: ShortcutRegistry['catalog'] } = {}) {
   const ctx = new Context()
   if (options.sessions !== undefined) ctx.provide('sessions', options.sessions as never)
   const tabs = new SidebarRightTabRegistry(ctx)
@@ -88,7 +88,7 @@ async function mountPlugin(options: { sessions?: unknown; platform?: 'macos' | '
   ctx.provide('shortcuts', { register: (command: ShortcutCommand) => {
     commands.push(command)
     return () => { commands.splice(commands.indexOf(command), 1) }
-  }, catalog: { getSnapshot: () => SHORTCUT_CATALOG, subscribe: () => () => {} }, platform: options.platform ?? 'linux' } as never)
+  }, catalog: options.catalog ?? { getSnapshot: () => SHORTCUT_CATALOG, subscribe: () => () => {} }, platform: options.platform ?? 'linux' } as never)
   ctx.provide('locale', {
     bind: () => (key: string) => key,
     register: (name: string, values: unknown) => { dictionaries.set(name, values); return () => { dictionaries.delete(name) } },
@@ -313,6 +313,52 @@ it('opens the find bar of the terminal page the sidebar command names, anywhere 
   expect(h.commands).toEqual([])
 })
 
+it('steps between the command blocks of the terminal page the sidebar command names', async () => {
+  const h = await mountPlugin()
+  try {
+    const previous = h.commands.find(item => item.id === 'terminal.previousBlock')!
+    const next = h.commands.find(item => item.id === 'terminal.nextBlock')!
+    expect([previous.label(), next.label()]).toEqual(['block.previous', 'block.next'])
+    expect([previous.regions, next.regions]).toEqual([['terminal'], ['terminal']])
+    expect([previous.modals, next.modals]).toEqual([[], []])
+    const sessionId = 'session' as SessionId
+    const face = h.entries.find(entry => entry.name === 'sidebar.right.pane.tab')!.inject(sessionId) as TerminalInjected
+    const step = vi.fn((_direction: 'previous' | 'next') => true)
+    const withdraw = face.registerBlocks('tab-1', step)
+    const input = { region: 'terminal', modal: null, target: document.createElement('textarea') } as const
+    h.commandTarget.mockReturnValue({ sessionId, tabId: 'tab-1' })
+    for (const [command, direction] of [[previous, 'previous'], [next, 'next']] as const) {
+      const result = command.resolve(input)
+      if (result.status !== 'handled') throw new Error('Expected the block command to reach the terminal page')
+      expect(step).not.toHaveBeenCalledWith(direction)
+      result.run()
+      expect(step).toHaveBeenLastCalledWith(direction)
+    }
+    expect(h.commandTarget).toHaveBeenCalledWith(input.target)
+    const noTerminal = { status: 'blocked', reason: 'shortcut.noTerminal' }
+    h.commandTarget.mockReturnValue({ sessionId, tabId: 'tab-2' })
+    expect(previous.resolve(input)).toEqual(noTerminal)
+    h.commandTarget.mockReturnValue({ sessionId, tabId: undefined })
+    expect(previous.resolve(input)).toEqual(noTerminal)
+    h.commandTarget.mockReturnValue(undefined)
+    expect(next.resolve(input)).toEqual(noTerminal)
+    // Windows and macOS Desktop deliver the key under a dialog too, where the scrolled screen would stay hidden.
+    expect(next.resolve({ ...input, modal: 'settings' })).toEqual({ status: 'blocked', reason: 'shortcut.closeDialog' })
+    // A page withdrawn after a newer offer for the same key leaves that offer in place.
+    h.commandTarget.mockReturnValue({ sessionId, tabId: 'tab-1' })
+    const newer = vi.fn((_direction: 'previous' | 'next') => false)
+    const withdrawNewer = face.registerBlocks('tab-1', newer)
+    withdraw()
+    const again = previous.resolve(input)
+    if (again.status !== 'handled') throw new Error('Expected the newer block step')
+    again.run()
+    expect(newer).toHaveBeenCalledExactlyOnceWith('previous')
+    withdrawNewer()
+    expect(previous.resolve(input)).toEqual(noTerminal)
+  } finally { await h.dispose() }
+  expect(h.commands).toEqual([])
+})
+
 /** Register the workspace's own commands, session fork among them, into a registry as the workspace plugin does. */
 async function installWorkspaceCommands(registry: ShortcutRegistry): Promise<() => Promise<void>> {
   const ctx = new Context()
@@ -350,6 +396,50 @@ it.each([
     await uninstall()
     await h.dispose()
   }
+})
+
+it.each([
+  ['desktop', 'macos'], ['desktop', 'windows'], ['desktop', 'linux'], ['web', 'macos'], ['web', 'windows'], ['web', 'linux'],
+] as const)('gives the block shortcuts defaults that no other binding holds on %s %s, and none on Linux', async (runtime, platform) => {
+  const h = await mountPlugin()
+  const registry = new ShortcutRegistry(runtime, platform)
+  const uninstall = await installWorkspaceCommands(registry)
+  try {
+    for (const command of h.commands) registry.register(command)
+    const rows = registry.catalog.getSnapshot().filter(entry => entry.id === 'terminal.previousBlock' || entry.id === 'terminal.nextBlock')
+    expect(rows.map(row => [row.issue, row.conflicts, row.binding === null])).toEqual([
+      [null, [], platform === 'linux'], [null, [], platform === 'linux'],
+    ])
+  } finally {
+    await uninstall()
+    await h.dispose()
+  }
+})
+
+it('recognizes the current keys of the block shortcuts: default, reassigned, cleared and in conflict', async () => {
+  const registry = new ShortcutRegistry('web', 'windows')
+  const h = await mountPlugin({ platform: 'windows', catalog: registry.catalog })
+  try {
+    for (const command of h.commands) registry.register(command)
+    const face = h.entries.find(entry => entry.name === 'sidebar.right.pane.tab')!.inject('session' as SessionId) as TerminalInjected
+    const press = (code: string, keys: KeyboardEventInit = {}): boolean => face.isBlockKey(new KeyboardEvent('keydown', { code, ...keys }))
+    const primaryShift = { ctrlKey: true, shiftKey: true }
+    expect([press('ArrowUp', primaryShift), press('ArrowDown', primaryShift)]).toEqual([true, true])
+    expect([press('ArrowUp'), press('ArrowUp', { ctrlKey: true }), press('ArrowUp', { ...primaryShift, altKey: true }), press('ArrowLeft', primaryShift)])
+      .toEqual([false, false, false, false])
+    // Another command's key, such as the find bar's, stays with the emulator.
+    expect(press('KeyF', { ctrlKey: true, altKey: true })).toBe(false)
+    const configure = (revision: string, overrides: Record<string, ShortcutBinding | null>): void => {
+      registry.configure({ ...registry.config.getSnapshot(), revision: revision as never, document: { schemaVersion: 1, profiles: { 'web:windows': overrides } } })
+    }
+    configure('reassigned', { 'terminal.previousBlock': { code: 'KeyP', modifiers: ['control', 'alt', 'shift'] } })
+    expect([press('KeyP', { ...primaryShift, altKey: true }), press('ArrowUp', primaryShift), press('ArrowDown', primaryShift)]).toEqual([true, false, true])
+    configure('cleared', { 'terminal.previousBlock': null, 'terminal.nextBlock': null })
+    expect([press('ArrowUp', primaryShift), press('ArrowDown', primaryShift)]).toEqual([false, false])
+    const shared = { code: 'KeyP', modifiers: ['control', 'alt', 'shift'] } as const
+    configure('conflict', { 'terminal.previousBlock': shared, 'terminal.nextBlock': shared })
+    expect(press('KeyP', { ...primaryShift, altKey: true })).toBe(false)
+  } finally { await h.dispose() }
 })
 
 it('follows links with the primary modifier of the shortcut registry platform', async () => {

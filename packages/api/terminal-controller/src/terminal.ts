@@ -6,12 +6,13 @@ import type { SerializeAddon as Serializer } from '@xterm/addon-serialize'
 import type { SubprocessTerminalActivity, SubprocessTerminalForeground, SubprocessTerminalHandle, SubprocessTerminalSignal } from '@deepseek-ai/dsh-subprocess'
 import { createLazyRequire } from '@deepseek-ai/dsh-lazy-require'
 import { AgentTerminalError } from './agent.ts'
+import { TerminalBlockTracker, type TerminalBlockLimits } from './blocks.ts'
 import { cursorLineStart, lastContentRow, pageLines, renderLines } from './screen.ts'
 import { TerminalFollower } from './stream.ts'
 import { TerminalRetention, type TerminalRetentionPolicy } from './retention.ts'
 import type {
-  TerminalEnvironment, TerminalHandBackOutcome, TerminalInput, TerminalFrame, TerminalRetentionFrame, TerminalScreenMark,
-  TerminalScreenPage, TerminalScreenRequest, WebTerminalInfo,
+  TerminalBlockPart, TerminalEnvironment, TerminalHandBackOutcome, TerminalInput, TerminalFrame, TerminalRetentionFrame,
+  TerminalScreenMark, TerminalScreenPage, TerminalScreenRequest, WebTerminalInfo,
 } from './types.ts'
 
 const requireHeadless = createLazyRequire<typeof import('@xterm/headless')>('@xterm/headless', import.meta.url)
@@ -34,6 +35,7 @@ export class BrowserTerminal {
   private changes = 0
   private readonly waiters = new Set<() => void>()
   private stateListener: (() => void) | undefined
+  private readonly tracker: TerminalBlockTracker | undefined
 
   /**
    * @param handle - allocated terminal process range.
@@ -41,6 +43,7 @@ export class BrowserTerminal {
    * @param scrollback - maximum retained scrollback rows.
    * @param maxBufferedBytes - per-follower queue cap.
    * @param release - removes files the launch created once the process has ended; it must not throw.
+   * @param blocks - command-block bounds; absent leaves frames without blocks.
    */
   constructor(
     private readonly handle: SubprocessTerminalHandle,
@@ -48,12 +51,14 @@ export class BrowserTerminal {
     scrollback: number,
     private readonly maxBufferedBytes: number,
     private readonly release: () => Promise<void> = () => Promise.resolve(),
+    blocks?: TerminalBlockLimits,
   ) {
     const { Terminal } = requireHeadless()
     const { SerializeAddon } = requireSerialize()
     this.screen = new Terminal({ cols: info.cols, rows: info.rows, scrollback, allowProposedApi: true })
     this.serializer = new SerializeAddon()
     this.screen.loadAddon(this.serializer)
+    this.tracker = blocks === undefined ? undefined : new TerminalBlockTracker(this.screen, blocks)
     this.drained = this.consume()
   }
 
@@ -97,7 +102,11 @@ export class BrowserTerminal {
       signal.throwIfAborted()
       this.controller = follower
       this.broadcastState()
-      const snapshot: TerminalFrame = { type: 'snapshot', sequence: this.sequence, screen: this.serializer.serialize(), info: this.info, writable: this.writable(follower), ...inputWindow === undefined ? {} : { inputWindow } }
+      const blocks = this.tracker?.snapshot()
+      const snapshot: TerminalFrame = {
+        type: 'snapshot', sequence: this.sequence, screen: this.serializer.serialize(), info: this.info, writable: this.writable(follower),
+        ...inputWindow === undefined ? {} : { inputWindow }, ...blocks === undefined ? {} : { blocks },
+      }
       this.followers.add(follower)
       return snapshot
     })
@@ -318,6 +327,19 @@ export class BrowserTerminal {
   }
 
   /**
+   * Render one part of a command block as applied so far; {@link drain} first to include received output.
+   * @param sequence - block ordinal.
+   * @param part - typed command or command output.
+   * @param maxBytes - UTF-8 bound; the newest bytes are kept.
+   * @returns the text; undefined without shell integration, for an unknown block, or once its rows are gone.
+   * @throws AgentTerminalError after the screen is released.
+   */
+  blockText(sequence: number, part: TerminalBlockPart, maxBytes: number): TerminalScreenPage | undefined {
+    this.requireScreen()
+    return this.tracker?.text(sequence, part, maxBytes)
+  }
+
+  /**
    * Mark the start of the cursor's logical line on the screen as applied so far; {@link drain} first to place it after received output.
    * @returns a mark whose lines begin with that logical line; a change of active buffer renders the whole new buffer.
    * @throws AgentTerminalError after the screen is released.
@@ -384,6 +406,7 @@ export class BrowserTerminal {
       for (const follower of this.followers) follower.finish()
       this.followers.clear()
       this.screenDisposed = true
+      this.tracker?.dispose()
       this.screen.dispose()
     })().catch((error: unknown) => { this.closing = undefined; throw error })
     return this.closing
@@ -420,6 +443,10 @@ export class BrowserTerminal {
     } catch (error) {
       this.info = { ...this.info, state: 'failed', error: error instanceof Error ? error.message : String(error) }
     }
+    // Every output chunk is applied by now; an empty output frame carries the block the ended process left running,
+    // ordered before the exit state. It is not queued, so closing never waits for queued input.
+    this.tracker?.processEnded()
+    this.publish('')
     this.broadcastState()
   }
 
@@ -427,8 +454,15 @@ export class BrowserTerminal {
     if (data.length === 0) return
     await this.enqueue(async () => {
       await new Promise<void>((resolve) => { this.screen.write(data, resolve) })
-      this.broadcast({ type: 'output', sequence: ++this.sequence, data })
-      this.advance()
+      this.publish(data)
     })
+  }
+
+  /** Broadcast applied output with the blocks it changed; empty data without changed blocks sends nothing. */
+  private publish(data: string): void {
+    const blocks = this.tracker?.takeUpdate()
+    if (data.length === 0 && blocks === undefined) return
+    this.broadcast({ type: 'output', sequence: ++this.sequence, data, ...blocks === undefined ? {} : { blocks } })
+    this.advance()
   }
 }

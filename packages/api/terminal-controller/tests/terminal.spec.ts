@@ -1,18 +1,20 @@
 /** Terminal screen continuity and process ownership under real output scheduling. */
 import { PassThrough } from 'node:stream'
+import { Terminal } from '@xterm/headless'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SubprocessOutcome, SubprocessTerminalHandle } from '@deepseek-ai/dsh-subprocess'
 import { AgentTerminalError } from '../src/agent.ts'
+import type { TerminalBlockLimits } from '../src/blocks.ts'
 import { BrowserTerminal } from '../src/terminal.ts'
 import { inputChannel } from './input.ts'
 import { TerminalFollower } from '../src/stream.ts'
-import type { TerminalInput, TerminalFrame, WebTerminalId, WebTerminalInfo } from '../src/types.ts'
+import type { TerminalBlock, TerminalInput, TerminalFrame, WebTerminalId, WebTerminalInfo } from '../src/types.ts'
 
 const info: WebTerminalInfo = { id: 'terminal-test' as WebTerminalId, title: 'bash', shell: { path: '/bin/bash', name: 'bash', args: ['-i'] }, cwd: '/workspace', cols: 80, rows: 24, state: 'running', exitCode: null, origin: 'user', control: 'user' }
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => { await Promise.all(cleanups.splice(0).map(close => close())) })
 
-function fixture(overrides: Partial<WebTerminalInfo> = {}) {
+function fixture(overrides: Partial<WebTerminalInfo> = {}, blocks?: TerminalBlockLimits, scrollback = 100) {
   const output = new PassThrough()
   const outcome = Promise.withResolvers<SubprocessOutcome>()
   const handle = {
@@ -22,7 +24,7 @@ function fixture(overrides: Partial<WebTerminalInfo> = {}) {
     terminate: vi.fn(async () => { output.end(); outcome.resolve({ exitCode: 0, signal: null }) }),
   }
   const checked: SubprocessTerminalHandle = handle
-  const terminal = new BrowserTerminal(checked, { ...info, ...overrides }, 100, 100_000)
+  const terminal = new BrowserTerminal(checked, { ...info, ...overrides }, scrollback, 100_000, undefined, blocks)
   cleanups.push(() => terminal.close())
   return { terminal, output, outcome, handle }
 }
@@ -497,5 +499,141 @@ describe('agent access', () => {
     expect(() => terminal.readScreen({ offset: 0, count: 10, maxBytes: 100 })).toThrow(expect.objectContaining({ code: 'unavailable' }))
     expect(() => terminal.markScreen()).toThrow(expect.objectContaining({ code: 'unavailable' }))
     expect(() => mark.lines()).toThrow(expect.objectContaining({ code: 'unavailable' }))
+  })
+})
+
+describe('command blocks', () => {
+  const osc = (body: string): string => `\x1b]${body}\x07`
+  const A = osc('133;A')
+  const B = osc('133;B')
+  const C = osc('133;C')
+  const D = (code: string): string => osc(`133;D;${code}`)
+  const run = (command: string, out: string): string => `${A}$ ${B}${command}\r\n${C}${out}${D('0')}`
+  const limits: TerminalBlockLimits = { maxBlocks: 50, maxCommandBytes: 100 }
+
+  /** A client stand-in: replays frames into its own emulator and checks each changed block right after its frame. */
+  class ClientReplay {
+    readonly screen: Terminal
+    checked = 0
+    constructor(cols: number, rows: number, scrollback: number) {
+      this.screen = new Terminal({ cols, rows, scrollback, allowProposedApi: true })
+      cleanups.push(async () => { this.screen.dispose() })
+    }
+
+    async apply(frame: TerminalFrame): Promise<void> {
+      if (frame.type === 'snapshot') {
+        this.screen.reset()
+        await this.write(frame.screen)
+      } else if (frame.type === 'output') await this.write(frame.data)
+      else return
+      for (const block of frame.blocks?.changed ?? []) this.check(block)
+    }
+
+    private check(block: TerminalBlock): void {
+      const position = block.position
+      if (position === undefined) return
+      expect(this.row(position.prompt)).toBe(`$ cmd ${block.sequence}`)
+      if (position.end !== undefined && position.end > position.output) expect(this.row(position.output)).toBe(`out ${block.sequence}`)
+      this.checked++
+    }
+
+    private row(row: number): string | undefined {
+      return this.screen.buffer.normal.getLine(row)?.translateToString(true)
+    }
+
+    private write(data: string): Promise<void> {
+      return new Promise((resolve) => { this.screen.write(data, resolve) })
+    }
+  }
+
+  async function replayUntil(iterator: AsyncIterator<TerminalFrame>, client: ClientReplay, text: string): Promise<TerminalFrame[]> {
+    const frames: TerminalFrame[] = []
+    let seen = ''
+    while (!seen.includes(text)) {
+      const frame = await readFrame(iterator)
+      frames.push(frame)
+      if (frame.type === 'output') seen += frame.data
+      await client.apply(frame)
+    }
+    return frames
+  }
+
+  it('keeps block rows equal between the Host screen and replaying clients through trimmed scrollback and clear', async () => {
+    const { terminal, output } = fixture({ cols: 30, rows: 5 }, limits, 10)
+    const live = await attach(terminal)
+    const client = new ClientReplay(30, 5, 10)
+    await client.apply(live.baseline)
+    // One command per frame checks every block right after the frame that finished it, before and after trimming.
+    for (let index = 1; index <= 30; index++) {
+      output.write(run(`cmd ${index}`, `out ${index}\r\n`))
+      await replayUntil(live.iterator, client, `out ${index}`)
+    }
+    output.write(`${A}$ ${B}cmd 31`)
+    await replayUntil(live.iterator, client, 'cmd 31')
+    expect(client.checked).toBeGreaterThanOrEqual(30)
+
+    const reconnected = await attach(terminal)
+    expect(reconnected.baseline).toMatchObject({ type: 'snapshot', blocks: { oldest: 1 } })
+    const fresh = new ClientReplay(30, 5, 10)
+    await fresh.apply(reconnected.baseline)
+    expect(reconnected.baseline.type === 'snapshot' ? reconnected.baseline.blocks?.changed.length : 0).toBe(30)
+    expect(fresh.checked).toBeGreaterThan(0)
+    expect(fresh.checked).toBeLessThan(30)
+
+    output.write(`\r\n${C}\x1b[H\x1b[2J\x1b[3J${D('0')}${run('cmd 32', 'out 32\r\n')}${A}$ ${B}cmd 33`)
+    const cleared = await replayUntil(reconnected.iterator, fresh, 'cmd 33')
+    const latest = new Map<number, TerminalBlock>()
+    for (const frame of cleared) if (frame.type === 'output') for (const block of frame.blocks?.changed ?? []) latest.set(block.sequence, block)
+    expect([...latest.values()].filter(block => block.position !== undefined).map(block => block.sequence)).toEqual([32])
+    expect(latest.get(30)).toMatchObject({ sequence: 30, outcome: { exitCode: 0 } })
+    expect(latest.get(30)?.position).toBeUndefined()
+  })
+
+  it('sends the block left running by an ended process in an empty output frame before the exit state', async () => {
+    const { terminal, output, outcome } = fixture({}, limits)
+    const view = await attach(terminal)
+    expect(view.baseline).toMatchObject({ type: 'snapshot', blocks: { changed: [], oldest: 1 } })
+    output.write(`${A}$ ${B}sleep 9\r\n${C}`)
+    expect(await readFrame(view.iterator)).toMatchObject({ type: 'output', blocks: { changed: [{ sequence: 1, command: { text: 'sleep 9' } }] } })
+    output.end()
+    outcome.resolve({ exitCode: 0, signal: null })
+    const ended = await readFrame(view.iterator)
+    expect(ended).toMatchObject({ type: 'output', sequence: 2, data: '', blocks: { changed: [{ sequence: 1 }] } })
+    const endedBlock = ended.type === 'output' ? ended.blocks?.changed[0] : undefined
+    expect(typeof endedBlock?.outcome?.endedAt).toBe('number')
+    expect(endedBlock?.outcome?.exitCode).toBeUndefined()
+    expect(await readFrame(view.iterator)).toMatchObject({ type: 'state', info: { state: 'exited' } })
+    expect(terminal.blockText(1, 'command', 100)).toMatchObject({ text: 'sleep 9' })
+    await terminal.close()
+    expect(() => terminal.blockText(1, 'command', 100)).toThrow(expect.objectContaining({ code: 'unavailable' }))
+  })
+
+  it('sends no extra frame at exit when no block is running', async () => {
+    const { terminal, output, outcome } = fixture({}, limits)
+    const view = await attach(terminal)
+    output.end(run('ls', 'a\r\n'))
+    outcome.resolve({ exitCode: 0, signal: null })
+    expect(await readFrame(view.iterator)).toMatchObject({ type: 'output', sequence: 1 })
+    expect(await readFrame(view.iterator)).toMatchObject({ type: 'state', info: { state: 'exited' } })
+    expect(terminal.blockText(1, 'output', 100)).toMatchObject({ text: 'a' })
+  })
+
+  it('leaves frames unchanged and reads no block text without shell integration', async () => {
+    const { terminal, output, outcome } = fixture()
+    const view = await attach(terminal)
+    expect(Object.keys(view.baseline)).toEqual(['type', 'sequence', 'screen', 'info', 'writable'])
+    const data = run('ls', 'a\r\n')
+    output.end(data)
+    outcome.resolve({ exitCode: 0, signal: null })
+    expect(await readFrame(view.iterator)).toEqual({ type: 'output', sequence: 1, data })
+    expect(await readFrame(view.iterator)).toMatchObject({ type: 'state', info: { state: 'exited' } })
+    expect(terminal.blockText(1, 'output', 100)).toBeUndefined()
+  })
+
+  it('bounds queued frame bytes including their blocks', async () => {
+    const follower = new TerminalFollower(256)
+    const block: TerminalBlock = { sequence: 1, startedAt: 0, command: { text: 'x'.repeat(300), truncated: false } }
+    follower.push({ type: 'output', sequence: 1, data: 'ok', blocks: { changed: [block], oldest: 1 } })
+    await expect(follower.read(new AbortController().signal)[Symbol.asyncIterator]().next()).rejects.toThrow('buffer')
   })
 })

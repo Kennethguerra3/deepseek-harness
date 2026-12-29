@@ -7,7 +7,9 @@ import type { ILink, ILinkProvider, ITheme } from '@xterm/xterm'
 import type { ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import type { TerminalViewState } from '@deepseek-ai/dsh-api-terminal-controller/client'
-import type { TerminalHandBackOutcome, WebTerminalId } from '@deepseek-ai/dsh-api-terminal-controller/types'
+import type {
+  TerminalBlock, TerminalBlockPart, TerminalHandBackOutcome, TerminalScreenPage, WebTerminalId,
+} from '@deepseek-ai/dsh-api-terminal-controller/types'
 import { TerminalBody, type TerminalBodyProps } from '../src/client/terminal.tsx'
 import { TerminalTitle } from '../src/client/TerminalTitle.tsx'
 import { SEARCH_DECORATIONS } from '../src/client/terminal-theme.ts'
@@ -34,6 +36,26 @@ class FakeSearch {
     return { dispose: this.disposeResults }
   }
   emit(resultIndex: number, resultCount: number) { for (const listener of this.resultListeners) listener({ resultIndex, resultCount }) }
+}
+/** A marker xterm keeps on one buffer row. */
+class FakeMarker {
+  isDisposed = false
+  constructor(public line: number) {}
+  dispose() { this.isDisposed = true; this.line = -1 }
+}
+/** A decoration that renders its element when the test asks, as xterm does on each refresh of its row. */
+class FakeDecoration {
+  isDisposed = false
+  element: HTMLElement | undefined
+  readonly renders: ((element: HTMLElement) => void)[] = []
+  constructor(readonly marker: FakeMarker) {}
+  onRender(listener: (element: HTMLElement) => void) { this.renders.push(listener); return { dispose: vi.fn() } }
+  dispose() { this.isDisposed = true }
+  render(): HTMLElement {
+    this.element ??= document.createElement('div')
+    for (const listener of this.renders) listener(this.element)
+    return this.element
+  }
 }
 class FakeTerminal {
   options: { disableStdin?: boolean; theme?: ITheme; fontFamily?: string; fontSize?: number }
@@ -64,9 +86,25 @@ class FakeTerminal {
     this.linkProviders.push(provider)
     return { dispose: this.disposeLinks }
   })
+  readonly markers: FakeMarker[] = []
+  readonly decorations: FakeDecoration[] = []
+  readonly registerMarker = vi.fn((offset: number) => {
+    const marker = new FakeMarker(this.buffer.active.baseY + this.buffer.active.cursorY + offset)
+    this.markers.push(marker)
+    return marker
+  })
+  readonly registerDecoration = vi.fn((options: { marker: FakeMarker }) => {
+    const decoration = new FakeDecoration(options.marker)
+    this.decorations.push(decoration)
+    return decoration
+  })
+  readonly scrollToLine = vi.fn()
+  keyHandler: ((event: KeyboardEvent) => boolean) | undefined
+  attachCustomKeyEventHandler(handler: (event: KeyboardEvent) => boolean) { this.keyHandler = handler }
   /** The rows the link provider reads, one unwrapped line of single-width cells each. */
   lines: string[] = []
-  readonly buffer: { readonly active: TerminalLinkBuffer } = { active: {
+  readonly buffer: { readonly active: TerminalLinkBuffer & { type: 'normal' | 'alternate'; baseY: number; cursorY: number; viewportY: number; length: number } } = { active: {
+    type: 'normal', baseY: 0, cursorY: 0, viewportY: 0, length: 24,
     getLine: (y: number) => {
       const text = this.lines[y]
       return text === undefined ? undefined : {
@@ -80,6 +118,12 @@ class FakeTerminal {
   open(node: HTMLElement) {
     node.appendChild(this.textarea!)
     // xterm registers this listener when it opens, before the component wires its own.
+    // It also handles keys there first, and stops the ones it turns into shell input.
+    this.textarea!.addEventListener('keydown', (event) => {
+      if (this.keyHandler?.(event) === false) return
+      event.preventDefault()
+      event.stopPropagation()
+    }, true)
     this.textarea!.addEventListener('input', () => { if (this.synchronousInput !== undefined) this.emitData(this.synchronousInput) })
   }
   onData(listener: (data: string) => void) {
@@ -151,6 +195,8 @@ function mount(initial: TerminalViewState | undefined = idle, dictionary = en, c
     mount: vi.fn(() => detach), refresh: vi.fn(async () => {}),
     rename: vi.fn(async () => {}), connect: vi.fn(), write: vi.fn(), resize: vi.fn(), acknowledge: vi.fn(),
     handBack: vi.fn(async (_confirmed: boolean): Promise<TerminalHandBackOutcome> => 'returned'),
+    blockText: vi.fn(async (_sequence: number, _part: TerminalBlockPart): Promise<TerminalScreenPage | undefined> => (
+      { text: 'hola', totalLines: 1, lineBegin: 0, lineEnd: 1, truncated: false })),
   }
   const openTab = vi.fn()
   const openResource = vi.fn()
@@ -164,6 +210,13 @@ function mount(initial: TerminalViewState | undefined = idle, dictionary = en, c
     finders.set(key, open)
     return () => { finders.delete(key) }
   })
+  // The block step each page offers to the block shortcuts, by occurrence key.
+  const steppers = new Map<string, (direction: 'previous' | 'next') => boolean>()
+  const registerBlocks = vi.fn((key: string, step: (direction: 'previous' | 'next') => boolean) => {
+    steppers.set(key, step)
+    return () => { steppers.delete(key) }
+  })
+  const isBlockKey = vi.fn((_event: KeyboardEvent) => false)
   // The test supplies the owner and model hooks consumed here; the remaining slot props are framework-owned.
   const slot = {
     view: () => model,
@@ -171,10 +224,10 @@ function mount(initial: TerminalViewState | undefined = idle, dictionary = en, c
     useTheme: (select: (value: ThemeSnapshot) => unknown) => select(theme),
     useTabInfo: tab, t: makeTranslate(dictionary),
   } as unknown as TerminalBodyProps
-  const props: TerminalBodyProps = { ...slot, sidebarBrowser, fileAddress, commandKey, registerFind }
+  const props: TerminalBodyProps = { ...slot, sidebarBrowser, fileAddress, commandKey, registerFind, registerBlocks, isBlockKey }
   const view = render(<TerminalBody {...props} />)
   return {
-    view, props, model, detach, openTab, openResource, sidebarBrowser, fileAddress, finders, registerFind,
+    view, props, model, detach, openTab, openResource, sidebarBrowser, fileAddress, finders, registerFind, steppers, isBlockKey,
     /** Press the find shortcut while this page is the command target. */
     find() { act(() => { finders.get('tab')!() }) },
     changeTheme(next: Partial<ThemeSnapshot> = {}) {
@@ -1042,6 +1095,171 @@ it('follows links with Command on Apple devices, where Control-click opens the c
   expect(h.openResource).toHaveBeenCalledExactlyOnceWith('file:/workspace|src/app.ts', undefined)
   link!.hover!(new MouseEvent('mouseover'), link!.text)
   expect(terminal.textarea!.parentElement!.title).toBe(en['link.hintMac'])
+})
+
+const finished: TerminalBlock = {
+  sequence: 1, startedAt: 1000, command: { text: 'echo hola', truncated: false },
+  outcome: { endedAt: 1100, exitCode: 0 }, position: { prompt: 0, output: 1, end: 2 },
+}
+const running: TerminalBlock = { sequence: 2, startedAt: 2000, position: { prompt: 4, output: 5 } }
+const blockSnapshot = (revision: number, changed: readonly TerminalBlock[]): TerminalViewState => ({
+  ...connected,
+  render: { revision, frame: { type: 'snapshot', writable: true, sequence: 0, info, screen: 'screen', blocks: { changed, oldest: 1 } } },
+})
+/** Click the mark of one block, as xterm renders it on the prompt row. */
+function clickMark(terminal: FakeTerminal, index: number): void {
+  fireEvent.click(terminal.decorations[index]!.render(), { clientX: 10, clientY: 20 })
+}
+
+it('marks command blocks once their frame is written, follows output updates and steps between their prompts', () => {
+  const h = mount(blockSnapshot(1, [finished]))
+  const terminal = fake.terminals[0]!
+  expect(terminal.options).toHaveProperty('allowProposedApi', true)
+  expect(terminal.registerMarker).toHaveBeenCalledExactlyOnceWith(0)
+  const mark = terminal.decorations[0]!.render()
+  expect(mark.getAttribute('aria-label')).toBe('Succeeded in 0.1 sec')
+  expect(mark.dataset.state).toBe('ok')
+  Object.assign(terminal.buffer.active, { baseY: 2, cursorY: 3, viewportY: 2 })
+  h.update({ ...connected, render: { revision: 2, frame: { type: 'output', sequence: 1, data: 'more', blocks: { changed: [running], oldest: 1 } } } })
+  expect(terminal.registerMarker).toHaveBeenLastCalledWith(-1)
+  expect(terminal.decorations[1]!.render().getAttribute('aria-label')).toBe(en['block.running'])
+  expect(h.steppers.get('tab')!('previous')).toBe(true)
+  expect(terminal.scrollToLine).toHaveBeenLastCalledWith(0)
+  terminal.buffer.active.viewportY = 0
+  expect(h.steppers.get('tab')!('next')).toBe(true)
+  expect(terminal.scrollToLine).toHaveBeenLastCalledWith(4)
+  h.update({ ...connected, render: { revision: 3, frame: { type: 'output', sequence: 2, data: 'plain' } } })
+  expect(terminal.registerMarker).toHaveBeenCalledTimes(2)
+  // A snapshot replaces the screen, and with it every mark.
+  h.update(blockSnapshot(4, []))
+  expect(terminal.decorations.map(decoration => decoration.isDisposed)).toEqual([true, true])
+  h.update(connected, false)
+  expect(h.steppers.has('tab')).toBe(false)
+  h.view.unmount()
+  expect(terminal.markers.every(marker => marker.isDisposed)).toBe(true)
+})
+
+it('copies a block command from the block and its output from the Host, and reports what could not be copied', async () => {
+  const writeText = vi.fn(async (_text: string) => {})
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+  try {
+    const h = mount(blockSnapshot(1, [finished, running]))
+    const terminal = fake.terminals[0]!
+    clickMark(terminal, 0)
+    terminal.focus.mockClear()
+    fireEvent.click(await h.view.findByRole('menuitem', { name: en['block.copyCommand'] }))
+    await waitFor(() => { expect(writeText).toHaveBeenCalledExactlyOnceWith('echo hola') })
+    expect(h.model.blockText).not.toHaveBeenCalled()
+    expect(h.view.queryByRole('menuitem')).toBeNull()
+    expect(terminal.focus).toHaveBeenCalledOnce()
+    clickMark(terminal, 0)
+    fireEvent.click(await h.view.findByRole('menuitem', { name: en['block.copyOutput'] }))
+    await waitFor(() => { expect(writeText).toHaveBeenLastCalledWith('hola') })
+    expect(h.model.blockText).toHaveBeenCalledExactlyOnceWith(1, 'output')
+    expect(h.view.queryByRole('alert')).toBeNull()
+    // A block the shell marked without a typed command offers only its output.
+    clickMark(terminal, 1)
+    expect(h.view.getByRole('menuitem', { name: en['block.copyCommand'] }).hasAttribute('disabled')).toBe(true)
+    h.model.blockText.mockResolvedValueOnce(undefined)
+    fireEvent.click(h.view.getByRole('menuitem', { name: en['block.copyOutput'] }))
+    expect((await h.view.findByRole('alert')).textContent).toBe(en['block.copyFailed'])
+    for (const [failure, message] of [[new Error('offline'), 'Terminal error: offline'], ['closed', 'Terminal error: closed']] as const) {
+      h.model.blockText.mockRejectedValueOnce(failure)
+      clickMark(terminal, 1)
+      fireEvent.click(h.view.getByRole('menuitem', { name: en['block.copyOutput'] }))
+      await waitFor(() => { expect(h.view.getByRole('alert').textContent).toBe(message) })
+    }
+    writeText.mockRejectedValueOnce(new Error('denied'))
+    clickMark(terminal, 0)
+    fireEvent.click(h.view.getByRole('menuitem', { name: en['block.copyCommand'] }))
+    await waitFor(() => { expect(h.view.getByRole('alert').textContent).toBe('copy.failed') })
+  } finally {
+    Reflect.deleteProperty(navigator, 'clipboard')
+  }
+})
+
+it.each([
+  { name: 'of several lines, whose text holds the continuation prompts', command: { text: 'for f in *; do\n> rm "$f"\n> done', truncated: false } },
+  { name: 'the Host kept only in part', command: { text: 'rm -rf build', truncated: true } },
+])('does not offer to copy a command $name', async ({ command }) => {
+  const h = mount(blockSnapshot(1, [{ ...finished, command }]))
+  clickMark(fake.terminals[0]!, 0)
+  expect((await h.view.findByRole('menuitem', { name: en['block.copyCommand'] })).hasAttribute('disabled')).toBe(true)
+  expect(h.view.getByRole('menuitem', { name: en['block.copyOutput'] }).hasAttribute('disabled')).toBe(false)
+})
+
+it('lets only a key bound to a block shortcut leave the emulator, and only over the normal screen', () => {
+  const h = mount(connected)
+  const terminal = fake.terminals[0]!
+  const reached = vi.fn()
+  window.addEventListener('keydown', reached)
+  try {
+    const press = (): boolean => fireEvent.keyDown(terminal.textarea!, { code: 'ArrowUp', ctrlKey: true, shiftKey: true })
+    press()
+    expect(reached).not.toHaveBeenCalled()
+    // The binding is read at each press, so a reassigned key works without reopening the terminal.
+    h.isBlockKey.mockImplementation(event => event.code === 'ArrowUp' && event.shiftKey)
+    expect(press()).toBe(true)
+    expect(reached).toHaveBeenCalledOnce()
+    fireEvent.keyDown(terminal.textarea!, { code: 'ArrowUp' })
+    expect(reached).toHaveBeenCalledOnce()
+    terminal.buffer.active.type = 'alternate'
+    press()
+    expect(reached).toHaveBeenCalledOnce()
+    terminal.buffer.active.type = 'normal'
+    expect(terminal.keyHandler!(new KeyboardEvent('keyup', { code: 'ArrowUp', shiftKey: true }))).toBe(true)
+  } finally {
+    window.removeEventListener('keydown', reached)
+  }
+})
+
+it('lets the copy failure notice fade', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const h = mount(blockSnapshot(1, [running]))
+    h.model.blockText.mockResolvedValueOnce(undefined)
+    clickMark(fake.terminals[0]!, 0)
+    fireEvent.click(h.view.getByRole('menuitem', { name: en['block.copyOutput'] }))
+    await act(async () => { await Promise.resolve() })
+    expect(h.view.getByRole('alert').textContent).toBe(en['block.copyFailed'])
+    act(() => { vi.advanceTimersByTime(4000) })
+    expect(h.view.queryByRole('alert')).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('closes the block menu with Escape, giving focus back to the terminal input', async () => {
+  const h = mount(blockSnapshot(1, [finished]))
+  const terminal = fake.terminals[0]!
+  clickMark(terminal, 0)
+  fireEvent.keyDown(await h.view.findByRole('menuitem', { name: en['block.copyCommand'] }), { key: 'Escape' })
+  await waitFor(() => { expect(h.view.queryByRole('menuitem')).toBeNull() })
+  expect(document.activeElement).toBe(terminal.textarea)
+  // Before xterm opens it has no input element to focus.
+  terminal.textarea = undefined
+  clickMark(terminal, 0)
+  fireEvent.keyDown(await h.view.findByRole('menuitem', { name: en['block.copyCommand'] }), { key: 'Escape' })
+  await waitFor(() => { expect(h.view.queryByRole('menuitem')).toBeNull() })
+  clickMark(terminal, 0)
+  h.view.unmount()
+  expect(document.querySelector('[role="menuitem"]')).toBeNull()
+})
+
+it('answers the block menu about its trigger after the screen is gone', async () => {
+  const callbacks: (() => void)[] = []
+  const NativeObserver = MutationObserver
+  vi.stubGlobal('MutationObserver', class extends NativeObserver {
+    constructor(callback: MutationCallback) { super(callback); callbacks.push(() => { callback([], this) }) }
+  })
+  const h = mount(blockSnapshot(1, [finished]))
+  callbacks.length = 0
+  clickMark(fake.terminals[0]!, 0)
+  await h.view.findByRole('menuitem', { name: en['block.copyCommand'] })
+  expect(callbacks.length).toBeGreaterThan(0)
+  h.view.unmount()
+  // The menu watches the page until its passive cleanup, which can run after the screen's own cleanup.
+  for (const deliver of callbacks) expect(deliver).not.toThrow()
 })
 
 it('releases the search listener and the file links before disposing the emulator', () => {

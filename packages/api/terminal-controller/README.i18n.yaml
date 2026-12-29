@@ -15,8 +15,11 @@
   en: d152484eb41ac6b4
   zh: 1fa9a72d1ee045cc
 /deepseek-ai-dsh-api-terminal-controller/use-this-package:
-  en: 5826dc7b4a8d26e7
-  zh: 3262b46d47d57e9a
+  en: 39e4775b4f990eea
+  zh: 133a540f7873d5e3
+/deepseek-ai-dsh-api-terminal-controller/use-this-package/command-blocks:
+  en: a277475dc6cb1501
+  zh: 1110033b194b2dff
 /deepseek-ai-dsh-api-terminal-controller/use-this-package/agent-terminals:
   en: a031dc31b7785e33
   zh: b596350270db3acf
@@ -33,8 +36,8 @@
   en: baeb16690418f7a6
   zh: bb4eea365b773b3e
 /deepseek-ai-dsh-api-terminal-controller/known-limitations-and-deferred-work:
-  en: 6af6663b852441db
-  zh: 244ed7729cae8d81
+  en: d16d9eb243692594
+  zh: 10664182552fbd24
 /deepseek-ai-dsh-api-terminal-controller/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 7aeea62eda52b83b

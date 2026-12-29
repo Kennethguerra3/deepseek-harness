@@ -485,6 +485,19 @@ async openForAgent(agent: Agent, request: AgentTerminalRequest, signal: AbortSig
 readScreen(agent: Agent, id: WebTerminalId, request: TerminalScreenRequest): Promise<TerminalScreenPage>
 
 /**
+ * Read the typed command or the output of one command block from the Host screen.
+ * @param agent - Session owner supplied by the Gateway.
+ * @param id - terminal identity.
+ * @param sequence - block ordinal from a frame's `blocks`.
+ * @param part - command or output.
+ * @returns the text bounded by `shellIntegration.maxBlockTextBytes`, keeping the newest bytes.
+ * @throws RemoteError `gateway/bad-request` for an invalid sequence or part.
+ * @throws RemoteError `terminal/block-unavailable` when the block is unknown, has no command, or its rows are gone.
+ * @throws RemoteError `terminal/unavailable` when the terminal is missing or closes before the screen is read.
+ */
+@Remote async blockText(agent: Agent, id: WebTerminalId, sequence: number, part: TerminalBlockPart): Promise<TerminalScreenPage>
+
+/**
  * Observe whether a Session terminal's shell is running a command.
  * @param agent - Session owner.
  * @param id - terminal identity.

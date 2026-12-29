@@ -46,6 +46,7 @@ function fixture() {
     create: vi.fn<TerminalRemote['create']>(async (_session, request) => success({ ...info, id: request.id })),
     close: vi.fn<TerminalRemote['close']>(async () => success(undefined)), rename: vi.fn<TerminalRemote['rename']>(async () => success(undefined)),
     handBack: vi.fn<TerminalRemote['handBack']>(async () => success('returned')),
+    blockText: vi.fn<TerminalRemote['blockText']>(async () => success({ text: '', totalLines: 0, lineBegin: 0, lineEnd: 0, truncated: false })),
     watch: vi.fn<TerminalRemote['watch']>(streamMethod<TerminalRemote['watch']>(async function* (_session, signal) {
       yield* rosterFrames
       await new Promise<void>((resolve) => {

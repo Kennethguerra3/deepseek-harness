@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-从右侧栏开始页选择已安装的 shell，在 Session 当前工作目录运行命令。在标签页上重命名终端，并在刷新页面后恢复保留的进程。可在输出中查找文字，并打开输出里的网址和文件路径。折叠侧栏让命令继续运行，关闭终端标签页则请求结束进程。Tab 补全使用 shell 的配置。命令使用执行环境中系统用户的权限，独立于 Agent 权限；详见[用户终端执行](../../api/terminal-controller/README.zh.md#use-this-package)。
+从右侧栏开始页选择已安装的 shell，在 Session 当前工作目录运行命令。在标签页上重命名终端，并在刷新页面后恢复保留的进程。可在输出中查找文字，并打开输出里的网址和文件路径。可查看每条已标记命令的结束状态，在命令之间跳转，并复制命令或其输出。折叠侧栏让命令继续运行，关闭终端标签页则请求结束进程。Tab 补全使用 shell 的配置。命令使用执行环境中系统用户的权限，独立于 Agent 权限；详见[用户终端执行](../../api/terminal-controller/README.zh.md#use-this-package)。
 
 ## 目录
 
@@ -43,6 +43,8 @@ Agent 打开的终端会自动出现。Session 的标题栏显示期间，provid
 
 命令 `terminal.find` 在终端屏幕右上角打开查找栏；显示 **交还给 Agent** 时，查找栏位于其下方。它在窗口任何位置都可用，作用于侧栏会操作的终端页面：获得焦点的页面，否则是屏幕上停靠区的活动页面。该页面不是屏幕上的终端，或有对话框打开时，命令不执行任何操作。默认快捷键在桌面端为 Primary+Shift+F，在 Windows 和 macOS Web 为 Primary+Alt+F；Linux Web 默认不绑定。Primary+F 留给代码查看器的固定查找，并且在 Windows 和 Linux 上属于 shell（Control-F 让光标前移一格）；在 Web 上，Primary+Shift+F 属于会话分叉。Windows 和 macOS 桌面端会在页面收到按键之前截获已绑定的按键，因此在那里 Primary+Shift+F 不会传到文本框、代码查看器或侧边浏览器。输入搜索词时即搜索输出和回滚历史，用主题的文档选区颜色高亮所有匹配项，为当前匹配项加轮廓，并显示其位置，例如“第 3 项，共 12 项”。Enter 和 Shift+Enter 跳到下一个和上一个匹配项。**Aa** 开关区分大小写。**.\*** 开关把搜索词当作 JavaScript 正则表达式，只在按 Enter 或步进按钮时运行；在此之前查找栏显示 **按 Enter 键搜索**，无法编译的表达式显示 **无结果**。Escape 或关闭按钮清除高亮，并把焦点还给终端。再次按快捷键会以上次的搜索词重新打开查找栏并显示匹配项；查找栏已打开时则选中搜索词。
 
+shell 标记的命令（[终端控制器](../../api/terminal-controller/README.zh.md#command-blocks)为默认的 PowerShell 和 bash profile 安排了这些标记）会在其提示符行左边缘显示一条窄条，颜色取自主题的状态色，分别表示运行中、退出码 0、其他退出码和未报告退出码。鼠标悬停在窄条上会显示该状态、退出码和耗时。单击窄条打开菜单：**复制命令**复制输入的命令；命令超过 Host 保留的长度时不可用，多行命令的屏幕文本包含 shell 的续行提示符，因此也不可用。**复制输出**从 Host 读取该命令的输出并复制。输出已不在终端历史中、浏览器拒绝写入剪贴板或请求失败时，会显示提示。命令 `terminal.previousBlock` 和 `terminal.nextBlock` 把侧栏会操作的终端页面滚动到其视图首行之上或之下最近的命令提示符。默认快捷键在 Windows 和 macOS 桌面端为 Primary+Alt+上箭头和 Primary+Alt+下箭头，在 Windows 和 macOS Web 为 Primary+Shift 加相同的箭头键；Linux 默认不绑定，因为那里只带一个修饰键的箭头键是保留键。有对话框打开或屏幕上没有终端页面时，这两个命令不执行任何操作。在 Web 和 Linux 上，编辑器等全屏程序会保留这些按键。
+
 输出中的网址和文件路径都是链接。按住 Control 单击打开；在 Apple 设备上按住 Command 单击，因为那里 Control 单击会打开右键菜单。普通单击仍用于放置光标和选择文字，鼠标悬停在链接上会提示所需的修饰键。`http` 或 `https` 网址在侧边浏览器中打开；未安装侧边浏览器时在新的浏览器标签页中打开。文件路径在侧边面板中打开并定位到其指明的行。可识别的路径包括 POSIX 绝对路径、Windows 盘符路径，以及至少含一个分隔符和文件扩展名的相对路径，后面可带 `:行`、`:行:列` 或 `(行,列)`；预览定位到行，忽略列。相对路径以终端启动时所在的目录为基准，位于 Session 的执行主机上。Session 未在此窗口中打开时，其执行主机未知，文件链接不会打开任何内容。链接从不读取磁盘，因此文件不存在时由预览报告。
 
 <a id="understand-the-implementation"></a>
@@ -53,7 +55,7 @@ Agent 打开的终端会自动出现。Session 的标题栏显示期间，provid
 
 插件向右侧栏注册 `terminal` 类型及正文和标题 seat。开始页入口复用插件页面的蓝色终端图标，页签标题使用线条图标。无 React 依赖的终端模型属于 `api-terminal-controller`，通过框架 keyed hooks 暴露状态。`ui-primitives` 的 Menu 与 Button 提供 shell 选择和启动控件，支持键盘导航与选中标记。正文在 terminal 视图挂载时加载包内 `client.terminal.js` chunk，使 xterm.js 与 FitAddon 不进入启动 `client.js`；加载后由它们负责屏幕渲染和视口测量。正文在面板高度内为页签条下方预留 8px 间距。输入原样传到 PTY，包括 Tab 和控制字符。会进行合成的输入法在报告合成键之后才提交字符，即使模拟器自身的提交路径丢弃了该字符，它仍会送达 PTY；合成中的文本由模拟器处理。
 
-Terminal chunk 还包含 xterm 的 search 和 web links 插件。查找栏让 search 插件为匹配项加装饰：填充色来自屏幕样式表的 `.xterm-find-result-decoration` 规则，当前匹配项的轮廓来自 `--dsw-alias-state-business-primary` 令牌，因为插件把装饰填充色解析为不透明的 `#RRGGBB` 颜色，无法跟随主题切换。只改选项时会先清除装饰再搜索，因为插件拿新选项与它刚保存的选项比较。正则表达式在每次编辑时都会清除装饰并等待 Enter，因为 `(a+)+$` 这类模式会指数级回溯：用真实插件测试时，一行 26 个 `a` 加 `!` 每次搜索约需 0.8 秒，每多两个字符耗时变为四倍。终端页面在屏幕上时，其屏幕通过注入的 `registerFind` 提供查找栏，以 Session 和页面为键；命令通过 `sidebarRight.commandTarget` 确定页面，没有页面时被阻止。Windows 和 macOS 桌面端的快捷键优先于区域，因此命令列出所有区域，并在每个区域都执行有用的操作。链接使用快捷键注册表所在平台的主修饰键。文件链接来自一个 link provider：它把折行拼回程序打印的整行，把每个字符映射回所在单元格，并通过标签页的 `openResource` 打开带有 Session 执行主机信息的 Session 文件地址；执行主机读取自其 `workingDirectoryHost` 投影。
+Terminal chunk 还包含 xterm 的 search 和 web links 插件。查找栏让 search 插件为匹配项加装饰：填充色来自屏幕样式表的 `.xterm-find-result-decoration` 规则，当前匹配项的轮廓来自 `--dsw-alias-state-business-primary` 令牌，因为插件把装饰填充色解析为不透明的 `#RRGGBB` 颜色，无法跟随主题切换。只改选项时会先清除装饰再搜索，因为插件拿新选项与它刚保存的选项比较。正则表达式在每次编辑时都会清除装饰并等待 Enter，因为 `(a+)+$` 这类模式会指数级回溯：用真实插件测试时，一行 26 个 `a` 加 `!` 每次搜索约需 0.8 秒，每多两个字符耗时变为四倍。终端页面在屏幕上时，其屏幕通过注入的 `registerFind` 提供查找栏，以 Session 和页面为键；命令通过 `sidebarRight.commandTarget` 确定页面，没有页面时被阻止。Windows 和 macOS 桌面端的快捷键优先于区域，因此命令列出所有区域，并在每个区域都执行有用的操作。命令块命令以同样方式通过 `registerBlocks` 确定页面。命令块窄条是 xterm 装饰，xterm 仍把装饰列为提议 API，因此屏幕启用 `allowProposedApi`；同一选项也让 search 插件能够注册匹配项装饰。每帧中变化的命令块在携带它的那次写入的回调中应用，因为其行号是 Host 普通缓冲区的绝对行号，只有文本写到屏幕上之后才有效；快照会先清除所有窄条，所在行被清除或截掉时 xterm 会连同该行删除窄条。**复制命令**直接复制命令块中已有的文本，因此剪贴板写入紧随单击，无需 Host 请求；**复制输出**要等待 `blockText`。xterm 会在窗口收到箭头键之前将其消费，因此屏幕的按键处理程序会放行快捷键目录当前绑定给命令块命令的按键，让它们冒泡到快捷键服务。链接使用快捷键注册表所在平台的主修饰键。文件链接来自一个 link provider：它把折行拼回程序打印的整行，把每个字符映射回所在单元格，并通过标签页的 `openResource` 打开带有 Session 执行主机信息的 Session 文件地址；执行主机读取自其 `workingDirectoryHost` 投影。
 
 终端 controller 独立保存每个全局唯一内容身份与 Host 的关联，并负责内容恢复；侧栏负责布局持久化。恢复视图不能分配替代进程。侧栏关闭 handler 通过[终端 controller](../../api/terminal-controller/README.zh.md#understand-the-implementation)安排清理并同步返回。浏览器组件清理和 tab 的 abort signal 只停止浏览器工作。
 
@@ -89,7 +91,9 @@ Terminal chunk 还包含 xterm 的 search 和 web links 插件。查找栏让 se
 - 文件链接从折行的第一行读起，在超过 2,048 个字符的那一行之后停止，因此更长的折行中位于此后的路径不会成为链接。
 - 搜索最多高亮并计数 1,000 个匹配项；超过时计数显示 `1000+`。
 - 会无限回溯的正则表达式在按 Enter 运行后仍会阻塞页面；高亮显示期间，插件会在新输出到达后再次运行它。关闭查找栏或编辑搜索词会停止这些运行。
-- 在 Windows 和 macOS 桌面端，查找快捷键不会传到文本框、代码查看器或侧边浏览器页面，即使命令在那里不执行任何操作。
+- 在 Windows 和 macOS 桌面端，查找快捷键不会传到文本框、代码查看器或侧边浏览器页面，即使命令在那里不执行任何操作。命令块快捷键也是如此。
+- 命令文本取自屏幕，因此当提示符在输入行上打印右对齐部分时，**复制命令**也会复制该部分。
+- 命令块窄条只接受指针操作：命令块命令可用键盘跳到提示符，但复制菜单需要单击。未按 Host 的回滚设置打开的屏幕不保留历史，其命令块窄条可能落在错误的行上。
 
 <a id="dev-note"></a>
 ### 开发备注

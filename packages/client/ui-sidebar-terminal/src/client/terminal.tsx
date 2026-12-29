@@ -4,8 +4,9 @@ import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
 import { WebLinksAddon } from '@xterm/addon-web-links'
-import { Button, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, IconPlusOutlineRegular, Toast, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TerminalViewState, TerminalView } from '@deepseek-ai/dsh-api-terminal-controller/client'
+import type { TerminalBlock, TerminalBlockPart } from '@deepseek-ai/dsh-api-terminal-controller/types'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-browser/client'
@@ -15,8 +16,10 @@ import type {} from './locales.ts'
 import '@xterm/xterm/css/xterm.css'
 import css from './terminal.module.css'
 import { TerminalTheme } from './terminal-theme.ts'
+import { TerminalBlockMenu } from './TerminalBlockMenu.tsx'
 import { TerminalHandBack } from './TerminalHandBack.tsx'
 import { TerminalSearch } from './TerminalSearch.tsx'
+import { blockLabel, TerminalBlocks, type TerminalBlockDirection, type TerminalBlockTarget } from './terminal-blocks.ts'
 import { observeTerminalCursor } from './terminal-cursor.ts'
 import { observeImeCommits } from './terminal-ime.ts'
 import { fileLinkProvider, followsLink, isWebAddress } from './terminal-links.ts'
@@ -37,7 +40,7 @@ export type TerminalBodyProps = PropsRuntime<'sidebar.right.pane.tab'> & PropsLo
  * @returns the terminal screen and any pending or exceptional state.
  */
 export function TerminalBody({
-  useTabInfo, useTerminal, useTheme, view, sidebarBrowser, fileAddress, commandKey, registerFind, t,
+  useTabInfo, useTerminal, useTheme, view, sidebarBrowser, fileAddress, commandKey, registerFind, registerBlocks, isBlockKey, t,
 }: TerminalBodyProps): ReactNode {
   const { tab } = useTabInfo()
   const theme = useTheme(value => value)
@@ -59,6 +62,8 @@ export function TerminalBody({
     if (address !== undefined) tab.actions.openResource(address, line === undefined ? undefined : { params: { line } })
   }, [fileAddress, directory, tab.actions])
   const registerTabFind = useCallback((open: () => void) => registerFind(tab.id, open), [registerFind, tab.id])
+  const registerTabBlocks = useCallback((step: (direction: TerminalBlockDirection) => boolean) => registerBlocks(tab.id, step),
+    [registerBlocks, tab.id])
   if (state === undefined) return null
   const newTerminal = <Button variant="primary" size={state.issue === 'missingTerminal' ? 'md' : 'sm'}
     icon={<span className={css.actionIcon} aria-hidden="true"><IconPlusOutlineRegular /></span>}
@@ -102,7 +107,8 @@ export function TerminalBody({
       </div>}
       {returnable && <TerminalHandBack model={model} t={t} />}
       {state.info !== undefined && <TerminalScreen state={state} model={model} visible={tab.visible} label={t('title')} theme={theme}
-        belowHandBack={returnable} openUrl={openUrl} openFile={openFile} commandKey={commandKey} registerFind={registerTabFind} t={t} />}
+        belowHandBack={returnable} openUrl={openUrl} openFile={openFile} commandKey={commandKey} registerFind={registerTabFind}
+        registerBlocks={registerTabBlocks} isBlockKey={isBlockKey} t={t} />}
       {error !== undefined && <p className={css.error} role="alert">{t('failed', { message: error })}</p>}
     </section>
   )
@@ -124,9 +130,11 @@ const FOCUS_REPORTS = new Set(['\x1b[I', '\x1b[O'])
  * the first press opens the bar, later ones select its term. A plain term searches as it is typed; a regular
  * expression runs only on Enter or the step buttons, so a half-typed or backtracking pattern does not run on every key.
  * Links open only with the platform's primary modifier held, so a plain click still selects text.
+ * Commands the shell marked show a state bar on their prompt row; it opens a menu that copies the command or its output,
+ * and while the screen is visible the block shortcuts step between those prompts.
  */
 function TerminalScreen({
-  state, model, visible, label, theme, belowHandBack, openUrl, openFile, commandKey, registerFind, t,
+  state, model, visible, label, theme, belowHandBack, openUrl, openFile, commandKey, registerFind, registerBlocks, isBlockKey, t,
 }: {
   state: TerminalViewState
   model: TerminalView
@@ -141,28 +149,37 @@ function TerminalScreen({
   commandKey: boolean
   /** Offer the find bar to the find shortcut; returns the withdrawal. */
   registerFind: (open: () => void) => () => void
+  /** Offer the step between block prompts to the block shortcuts; returns the withdrawal. */
+  registerBlocks: (step: (direction: TerminalBlockDirection) => boolean) => () => void
+  /** Whether a key press is bound to a block shortcut. */
+  isBlockKey: (event: KeyboardEvent) => boolean
 } & PropsLocale<'sidebarTerminal'>): ReactNode {
   const element = useRef<HTMLDivElement>(null)
   const terminal = useRef<Terminal>(undefined)
   const fit = useRef<FitAddon>(undefined)
   const finder = useRef<SearchAddon>(undefined)
+  const marks = useRef<TerminalBlocks>(undefined)
   const searchField = useRef<HTMLInputElement>(null)
   const colors = useRef<TerminalTheme>(undefined)
   const lastRevision = useRef(0)
+  const copyNotices = useRef(0)
   const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState(EMPTY_SEARCH)
   const [results, setResults] = useState<TerminalSearchResults>()
+  const [blockMenu, setBlockMenu] = useState<TerminalBlockTarget>()
+  const [copyFailure, setCopyFailure] = useState<{ readonly id: number; readonly text: string }>()
   const fontFamily = terminalFontFamily(theme.fontFamilies.terminal)
   const fontSize = theme.fontSizes.terminal
   const linkHint = t(commandKey ? 'link.hintMac' : 'link.hint')
-  const current = useRef({ state, visible, fontFamily, fontSize, query, commandKey, linkHint, openUrl, openFile })
-  current.current = { state, visible, fontFamily, fontSize, query, commandKey, linkHint, openUrl, openFile }
+  const current = useRef({ state, visible, fontFamily, fontSize, query, commandKey, linkHint, openUrl, openFile, isBlockKey, t })
+  current.current = { state, visible, fontFamily, fontSize, query, commandKey, linkHint, openUrl, openFile, isBlockKey, t }
 
   useLayoutEffect(() => {
     const node = element.current!
+    // Block marks are xterm decorations, which xterm still lists as proposed API.
     const xterm = new Terminal({
       minimumContrastRatio: 4.5, cursorBlink: true, fontSize: current.current.fontSize, fontFamily: current.current.fontFamily,
-      scrollback: current.current.state.environment?.scrollback ?? 0,
+      scrollback: current.current.state.environment?.scrollback ?? 0, allowProposedApi: true,
     })
     const addon = new FitAddon()
     xterm.loadAddon(addon)
@@ -175,11 +192,17 @@ function TerminalScreen({
       if (follows(event) && isWebAddress(uri)) current.current.openUrl(uri)
     }, { hover: showHint, leave: hideHint }))
     xterm.open(node)
+    // xterm turns arrow keys into shell input and stops the event, so on the Web the window never sees a block shortcut.
+    // Declining it here lets it bubble; a full-screen program has no blocks to step through and keeps the key.
+    xterm.attachCustomKeyEventHandler(event => event.type !== 'keydown' || xterm.buffer.active.type !== 'normal'
+      || !current.current.isBlockKey(event))
     const files = xterm.registerLinkProvider(fileLinkProvider(xterm, {
       follows, hover: showHint, leave: hideHint, open: (path, line) => { current.current.openFile(path, line) },
     }))
     const palette = new TerminalTheme(xterm)
     colors.current = palette
+    const blocks = new TerminalBlocks(xterm, block => blockLabel(block, current.current.t), (target) => { setBlockMenu(target) })
+    marks.current = blocks
     const cursor = observeTerminalCursor(xterm, node, () => palette.cursor)
     xterm.textarea?.setAttribute('aria-label', label)
     const selectAll = (): void => { xterm.selectAll() }
@@ -214,10 +237,13 @@ function TerminalScreen({
       files.dispose()
       cursor.dispose()
       palette.dispose()
+      blocks.dispose()
       xterm.dispose()
       terminal.current = undefined
       fit.current = undefined
       finder.current = undefined
+      marks.current = undefined
+      setBlockMenu(undefined)
     }
   }, [model])
 
@@ -240,14 +266,21 @@ function TerminalScreen({
 
   useLayoutEffect(() => {
     const xterm = terminal.current!
+    const blocks = marks.current!
     const render = state.render
     if (render === undefined || render.revision <= lastRevision.current) return
     lastRevision.current = render.revision
     if (render.frame.type === 'snapshot') {
       xterm.reset()
+      blocks.reset()
       xterm.resize(render.frame.info.cols, render.frame.info.rows)
     }
-    xterm.write(render.frame.type === 'snapshot' ? render.frame.screen : render.frame.data, () => { model.acknowledge(render.revision) })
+    const update = render.frame.blocks
+    // Block rows hold once the frame's text is on the screen, so they are applied in its write callback.
+    xterm.write(render.frame.type === 'snapshot' ? render.frame.screen : render.frame.data, () => {
+      if (update !== undefined) blocks.apply(update)
+      model.acknowledge(render.revision)
+    })
   }, [state.render, model])
 
   useLayoutEffect(() => {
@@ -296,10 +329,37 @@ function TerminalScreen({
     finder.current!.clearDecorations()
     terminal.current!.focus()
   }, [])
+
+  const stepBlocks = useCallback((direction: TerminalBlockDirection): boolean => marks.current!.step(direction), [])
+  useEffect(() => visible ? registerBlocks(stepBlocks) : undefined, [visible, registerBlocks, stepBlocks])
+  const closeBlockMenu = useCallback(() => { setBlockMenu(undefined) }, [])
+  // The menu can ask after this screen's cleanup and before its own, when the emulator is already gone.
+  const terminalInput = useCallback((): HTMLElement | null => terminal.current?.textarea ?? null, [])
+  const dismissCopyFailure = useCallback(() => { setCopyFailure(undefined) }, [])
+  const copyBlock = useCallback(async (block: TerminalBlock, part: TerminalBlockPart): Promise<void> => {
+    setBlockMenu(undefined)
+    terminal.current!.focus()
+    const { t: translate } = current.current
+    let failure: string | undefined
+    try {
+      // The command is already in the block; the output is read from the Host screen, which holds the rows.
+      const text = part === 'command' && block.command !== undefined
+        ? block.command.text : (await model.blockText(block.sequence, part))?.text
+      if (text === undefined) failure = translate('block.copyFailed')
+      else if (!await writeClipboard(text)) failure = translate('copy.failed')
+    } catch (error: unknown) {
+      failure = translate('failed', { message: error instanceof Error ? error.message : String(error) })
+    }
+    if (failure !== undefined) setCopyFailure({ id: ++copyNotices.current, text: failure })
+  }, [model])
+  const copy = useCallback((block: TerminalBlock, part: TerminalBlockPart): void => { void copyBlock(block, part) }, [copyBlock])
   return <>
     {searching && <TerminalSearch query={query} results={results} belowHandBack={belowHandBack} field={searchField}
       onChange={changeQuery} onNext={findNext} onPrevious={findPrevious} onClose={closeSearch} t={t} />}
     <div className={css.screen} ref={element} />
+    {blockMenu !== undefined && <TerminalBlockMenu target={blockMenu} onCopy={copy} onClose={closeBlockMenu}
+      returnFocus={terminalInput} t={t} />}
+    {copyFailure !== undefined && <Toast key={copyFailure.id} text={copyFailure.text} onDone={dismissCopyFailure} />}
   </>
 }
 /* oxlint-enable typescript/no-non-null-assertion */

@@ -9,12 +9,14 @@ import type {} from '@deepseek-ai/dsh-sandbox-policy'
 import type {} from '@deepseek-ai/dsh-working-directory'
 import { Remote, RemoteError, TypertRemoteService, type RemoteStream } from '@deepseek-ai/dsh-typert-protocol'
 import { AgentTerminalHandle, type AgentTerminal, type AgentTerminalRequest } from './agent.ts'
+import type { TerminalBlockLimits } from './blocks.ts'
+import { shellIntegration } from './shell-integration.ts'
 import { discoverShells, findShell, resolveShell } from './shells.ts'
 import { BrowserTerminal } from './terminal.ts'
 import { TerminalRetention } from './retention.ts'
 import type {
   TerminalShell, TerminalInput, TerminalCreateRequest, TerminalEnvironment, TerminalFrame, TerminalHandBackOutcome,
-  TerminalRetentionFrame, TerminalScreenPage, TerminalScreenRequest, WebTerminalId, WebTerminalInfo,
+  TerminalBlockPart, TerminalRetentionFrame, TerminalScreenPage, TerminalScreenRequest, WebTerminalId, WebTerminalInfo,
 } from './types.ts'
 
 export type * from './types.ts'
@@ -27,6 +29,8 @@ declare module '@deepseek-ai/cordis' {
     terminalController: TerminalController
   }
 }
+
+const BLOCK_PARTS: ReadonlySet<string> = new Set<TerminalBlockPart>(['command', 'output'])
 
 /** Deployment limits and an optional shell profile. */
 export interface Config {
@@ -66,6 +70,20 @@ export interface Config {
   readonly activityPollIntervalMs: number
   /** Delay before retrying failed owned terminal cleanup. */
   readonly cleanupRetryMs: number
+  /**
+   * OSC 133/7 startup scripts for user terminals and command-block tracking. The schema always supplies it;
+   * a programmatic Config without it behaves as `enabled: false`.
+   */
+  readonly shellIntegration?: {
+    /** Inject the startup script into PowerShell and bash user terminals and track blocks; false leaves launches and frames unchanged. */
+    enabled: boolean
+    /** Retained blocks per terminal. */
+    maxBlocks: number
+    /** UTF-8 bytes of command text kept per block. */
+    maxCommandBytes: number
+    /** UTF-8 bytes returned by one block text read. */
+    maxBlockTextBytes: number
+  }
 }
 
 interface TerminalAllocation {
@@ -91,6 +109,8 @@ interface TerminalLaunch {
   readonly info: WebTerminalInfo
   /** Removes files the launch created once the process has ended; it must not throw. */
   readonly release?: () => Promise<void>
+  /** Command-block bounds; absent for Agent terminals and when shell integration is disabled. */
+  readonly blocks?: TerminalBlockLimits
 }
 
 /**
@@ -123,6 +143,12 @@ export class TerminalController extends TypertRemoteService {
     unattendedTimeoutMs: z.number().step(1).min(0).max(Number.MAX_SAFE_INTEGER).default(7_200_000),
     activityPollIntervalMs: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(30_000),
     cleanupRetryMs: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(60_000),
+    shellIntegration: z.object({
+      enabled: z.boolean().default(true),
+      maxBlocks: z.number().step(1).min(1).default(100),
+      maxCommandBytes: z.number().step(1).min(1).default(4096),
+      maxBlockTextBytes: z.number().step(1).min(1).default(256 * 1024),
+    }),
   })
 
   private readonly owners = new Map<SessionId, OwnedSession>()
@@ -257,6 +283,30 @@ export class TerminalController extends TypertRemoteService {
       if (terminal.screenReleased) throw new RemoteError('terminal/unavailable', 'Terminal was closed in this Session', {})
       return terminal.readScreen(request)
     })
+  }
+
+  /**
+   * Read the typed command or the output of one command block from the Host screen.
+   * @param agent - Session owner supplied by the Gateway.
+   * @param id - terminal identity.
+   * @param sequence - block ordinal from a frame's `blocks`.
+   * @param part - command or output.
+   * @returns the text bounded by `shellIntegration.maxBlockTextBytes`, keeping the newest bytes.
+   * @throws RemoteError `gateway/bad-request` for an invalid sequence or part.
+   * @throws RemoteError `terminal/block-unavailable` when the block is unknown, has no command, or its rows are gone.
+   * @throws RemoteError `terminal/unavailable` when the terminal is missing or closes before the screen is read.
+   */
+  @Remote
+  async blockText(agent: Agent, id: WebTerminalId, sequence: number, part: TerminalBlockPart): Promise<TerminalScreenPage> {
+    if (!Number.isSafeInteger(sequence) || sequence < 1) throw new RemoteError('gateway/bad-request', 'Block sequence must be a positive safe integer', {})
+    if (!BLOCK_PARTS.has(part)) throw new RemoteError('gateway/bad-request', 'Block part must be command or output', {})
+    const terminal = this.terminal(agent, id)
+    await terminal.drain()
+    if (terminal.screenReleased) throw new RemoteError('terminal/unavailable', 'Terminal was closed in this Session', {})
+    const integration = this.config.shellIntegration
+    const page = integration === undefined ? undefined : terminal.blockText(sequence, part, integration.maxBlockTextBytes)
+    if (page === undefined) throw new RemoteError('terminal/block-unavailable', 'The command block is no longer in the terminal history', {})
+    return page
   }
 
   /**
@@ -455,9 +505,13 @@ export class TerminalController extends TypertRemoteService {
       ? await resolveShell(subprocess, this.config.shell, signal)
       : (await this.shells(agent, signal)).find(candidate => candidate.path === request.shellPath)
     if (shell === undefined) throw new Error('Selected shell is not available in this execution environment')
+    const integration = this.config.shellIntegration?.enabled === true ? this.config.shellIntegration : undefined
+    // Only the exact default PowerShell and bash profiles are changed; any other shell or argument list launches as configured.
+    const injected = integration === undefined ? undefined : shellIntegration(shell)
     return {
-      argv: [shell.path, ...shell.args], env: { DSH_SESSION_ID: agent.id },
+      argv: [shell.path, ...injected?.args ?? shell.args], env: { DSH_SESSION_ID: agent.id, ...injected?.env },
       info: { id: request.id, shell, title: shell.name, cwd, cols: request.cols, rows: request.rows, state: 'running', exitCode: null, origin: 'user', control: 'user' },
+      ...integration === undefined ? {} : { blocks: { maxBlocks: integration.maxBlocks, maxCommandBytes: integration.maxCommandBytes } },
     }
   }
 
@@ -552,7 +606,7 @@ export class TerminalController extends TypertRemoteService {
   private async spawn(
     agent: Agent, owner: OwnedSession, id: WebTerminalId, prepare: (signal: AbortSignal) => Promise<TerminalLaunch>, signal: AbortSignal,
   ): Promise<BrowserTerminal> {
-    const { info, argv, env, release } = await prepare(signal)
+    const { info, argv, env, release, blocks } = await prepare(signal)
     const handle = await this.execution(agent).subprocess.spawnTerminal({
       argv, cwd: info.cwd, cols: info.cols, rows: info.rows,
       terminalType: 'xterm-256color', env,
@@ -561,7 +615,7 @@ export class TerminalController extends TypertRemoteService {
     })
     try {
       signal.throwIfAborted()
-      return new BrowserTerminal(handle, info, this.config.scrollback, this.config.maxBufferedBytes, release)
+      return new BrowserTerminal(handle, info, this.config.scrollback, this.config.maxBufferedBytes, release, blocks)
     } catch (error) {
       const cleanup = new TerminalRetention(this.config, handle.inspectActivity.bind(handle), async () => {
         owner.closedIds.add(id)

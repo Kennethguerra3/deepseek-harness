@@ -10,6 +10,8 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'terminal/control-unavailable': { readonly reason: 'read-only' | 'not-running' }
     /** Retained screens and pending allocations consume the Session's terminal quota. */
     'terminal/limit-reached': { readonly limit: number }
+    /** The command block is unknown, was evicted, or its rows left the terminal history. */
+    'terminal/block-unavailable': Record<string, never>
   }
 }
 
@@ -100,6 +102,39 @@ export interface TerminalScreenPage {
   readonly truncated: boolean
 }
 
+/** Absolute normal-buffer rows of one block, valid right after the frame that carries them is applied. */
+export interface TerminalBlockPosition {
+  readonly prompt: number
+  readonly output: number
+  /** Row where the command ended; absent while it runs. */
+  readonly end?: number
+}
+
+/** One shell command recognised from OSC 133 marks. */
+export interface TerminalBlock {
+  /** Ordinal within this terminal's Host lifetime, starting at 1. */
+  readonly sequence: number
+  /** Typed command read from the screen; absent when the shell sent no input-start mark. */
+  readonly command?: { readonly text: string; readonly truncated: boolean }
+  /** Directory last reported through OSC 7 before the command started; program-controlled, never trusted. */
+  readonly cwd?: string
+  /** Host clock, epoch milliseconds, at the output-start mark. */
+  readonly startedAt: number
+  /** Absent while running; exitCode is absent when the shell reported none or the process ended first. */
+  readonly outcome?: { readonly endedAt: number; readonly exitCode?: number }
+  /** Absent once its rows were cleared or trimmed from scrollback. */
+  readonly position?: TerminalBlockPosition
+}
+
+/** Changed blocks, held back while a full-screen program runs; every block with a sequence below `oldest` is dropped. */
+export interface TerminalBlockUpdate {
+  readonly changed: readonly TerminalBlock[]
+  readonly oldest: number
+}
+
+/** Text of a block that can be read back from the Host screen. */
+export type TerminalBlockPart = 'command' | 'output'
+
 /** A screen position that follows scrollback trimming, used to render output written after it. */
 export interface TerminalScreenMark {
   /**
@@ -131,10 +166,11 @@ export type TerminalInput =
 
 /**
  * Every attachment begins with a complete bounded screen, then ordered output.
- * inputWindow is absent when the carrier has no encoded-frame inbox limit.
+ * inputWindow is absent when the carrier has no encoded-frame inbox limit. blocks is absent when shell integration
+ * is disabled or, on output, when no block changed; a snapshot carries every retained block.
  */
 export type TerminalFrame =
-  | { readonly type: 'snapshot'; readonly sequence: number; readonly screen: string; readonly info: WebTerminalInfo; readonly writable: boolean; readonly inputWindow?: RemoteUplinkWindow }
-  | { readonly type: 'output'; readonly sequence: number; readonly data: string }
+  | { readonly type: 'snapshot'; readonly sequence: number; readonly screen: string; readonly info: WebTerminalInfo; readonly writable: boolean; readonly inputWindow?: RemoteUplinkWindow; readonly blocks?: TerminalBlockUpdate }
+  | { readonly type: 'output'; readonly sequence: number; readonly data: string; readonly blocks?: TerminalBlockUpdate }
   | { readonly type: 'state'; readonly info: WebTerminalInfo; readonly writable: boolean }
   | { readonly type: 'ack'; readonly sequence: number; readonly refusal?: 'read-only' | 'not-running' }

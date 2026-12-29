@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
-Web bundle 将此包与 subprocess provider、working-directory 服务、sandbox policy 和 Typert Gateway 一起挂载。`remote:terminal` 提供 `environment`、`shells`、`list`、`watch`、`create`、`retain`、`attach`、`rename` 和 `close`；每个操作均按 Session 标识限定范围。列表直接读取 Host 保留的终端，因此查看离线 Session 不会激活 Agent，也不会产生恢复错误。`watch` 在终端创建、移除以及每次状态发布后，以完整集合推送同一列表。
+Web bundle 将此包与 subprocess provider、working-directory 服务、sandbox policy 和 Typert Gateway 一起挂载。`remote:terminal` 提供 `environment`、`shells`、`list`、`watch`、`create`、`retain`、`attach`、`rename`、`blockText` 和 `close`；每个操作均按 Session 标识限定范围。列表直接读取 Host 保留的终端，因此查看离线 Session 不会激活 Agent，也不会产生恢复错误。`watch` 在终端创建、移除以及每次状态发布后，以完整集合推送同一列表。
 
 Shell 探测结果首先列出执行环境声明的默认 shell。仅当 provider 未声明默认值时，才在 POSIX 使用 `/bin/sh`，在 Windows 使用 `cmd.exe`。可选的 `shell` profile 通过可执行路径 `path`、显示名称 `name` 和参数 `args`（默认 `[]`）覆盖这一选择。选择器还会通过执行 provider 探测 `shellCandidates`，并省略确定未找到的候选。同一可执行文件名（不区分大小写，忽略 `.exe`）只列出最早的一项，因为 PATH 查找可能经由其他目录找到默认 shell，例如 merged-`/usr` 系统上 `/bin/bash` 对应的 `/usr/bin/bash`。创建请求接受探测返回的 `shellPath` 并再次验证；解析或传输失败会直接报告，不启动其他 shell。环境查询读取当前目录和限制，不校验文件系统或解析 shell，因此目录或默认 shell 不可用时仍可重新连接已有进程。POSIX 自动 profile 以交互模式启动，PowerShell 使用 `-NoLogo`，补全和启动配置仍由 shell 提供。新终端启动前通过[工作目录服务](../../session/working-directory/README.zh.md)校验当前目录，并采用该服务的恢复行为。已有终端保留其进程目录。用户终端使用执行环境中系统用户的权限，独立于 Agent 的沙箱模式和审批策略。操作系统和容器的限制仍然生效；DSH 不提升用户权限。Subprocess provider 继续清除环境中的凭据变量。
 
@@ -43,8 +43,19 @@ Shell 探测结果首先列出执行环境声明的默认 shell。仅当 provide
 | `unattendedTimeoutMs` | `7200000` | 无窗口持有且持续确认空闲后开始清理的时长；`0` 禁用自动回收 |
 | `activityPollIntervalMs` | `30000` | 无窗口持有时的活动观察间隔 |
 | `cleanupRetryMs` | `60000` | 清理失败后的重试间隔 |
+| `shellIntegration.enabled` | `true` | 新用户终端加载 shell 集成脚本并跟踪命令块；`false` 时启动参数和帧都与没有此功能时相同 |
+| `shellIntegration.maxBlocks` | `100` | 每个终端保留的命令块数，先丢弃最旧的 |
+| `shellIntegration.maxCommandBytes` | `4096` | 每个命令块保留的输入命令 UTF-8 字节数，每字节最多读取约四个屏幕单元格 |
+| `shellIntegration.maxBlockTextBytes` | `262144` | `blockText` 返回的 UTF-8 字节上限，保留最新的行 |
 
 任何已连接窗口中的打开标签页都会持有其终端，包括隐藏标签和非当前 Session。最后一个持有关系消失后，只有明确确认空闲的时间才计入回收期限。运行中、停止、等待输入和后台执行的任务都会受到保护；活动状态未知时清除空闲截止时间。任务完成后重新给予完整宽限期。Host 使用单调时钟，在清理前重新检查持有关系和当前活动；观察间隔超过轮询周期的两倍时丢弃旧证据。时间字段使用毫秒和安全整数，轮询及重试间隔必须为正数。
+
+<a id="command-blocks"></a>
+### 命令块
+
+启用 `shellIntegration.enabled` 后，profile 保持自动参数的新用户终端会加载一段脚本，让 shell 输出标准的 OSC 133 提示符、输入、输出和退出标记，以及 OSC 7 目录报告。参数恰好为 `-NoLogo` 的 PowerShell 5.1 和 7 通过 `-NoExit -EncodedCommand` 在其 profile 之后接收脚本。参数恰好为 `-i` 的 bash 通过 `DSH_SHELL_INTEGRATION` 和 `PROMPT_COMMAND` 变量接收脚本，并在启动文件之后的第一个提示符处运行；随后停止导出这两个变量，并让 `DSH_SHELL_INTEGRATION` 保存其钩子的名称，因此启动文件若保存 `PROMPT_COMMAND` 并在自己的钩子中运行该副本，标记仍然有效。低于 4.4 的 bash 不安装任何内容。其他 shell、其他参数列表和 Agent 终端按原样启动。shell 自身配置输出这些标记时同样会被跟踪。
+
+Host 把标记整理为命令块：序号、从屏幕读取的输入命令、最近报告的目录（超过 1,024 个字符的报告会被忽略）、开始时间、带退出码的结束时间，以及提示符行、输出行和结束行。快照帧在 `blocks` 中携带所有保留的命令块，输出帧携带自上一帧以来变化的命令块，并用 `oldest` 给出仍保留的最小序号。全屏程序运行期间，变化会等到返回普通屏幕的那一帧再发送。行号是普通缓冲区的绝对行号，在该帧写入后立即有效。命令块所在行被清除或从滚动缓冲区截掉后，命令块失去行号；进程退出时仍在运行的命令块结束且没有退出码。`blockText(sessionId, id, sequence, part)` 在 `maxBlockTextBytes` 内从 Host 屏幕读取命令块的 `command` 或 `output`；命令块或其行已不存在时以 `terminal/block-unavailable` 失败，序号不是正的安全整数或 part 取其他值时以 `gateway/bad-request` 失败。标记只更新这份有界列表，从不触发操作。任何程序都能输出这些标记，因此命令和目录只是显示数据，不是可信事实。
 
 ### Agent 终端
 
@@ -101,6 +112,9 @@ Client 在分配前将每条 Session/内容与终端身份的关联保存到独�
 - 原生 PTY 可用性和进程树清理保证由 subprocess provider 决定。找到可执行文件并不保证 PTY 分配成功。
 - 自动回收依赖 provider [支持的 shell 活动观察](../../subprocess/subprocess-local/README.zh.md#running-terminal-sessions)。不支持的 shell、自定义启动参数和不确定的进程观察可能让资源一直保留到明确关闭或 owner 卸载。运行中的命令没有强制最长执行时间。
 - 屏幕恢复只保留有界历史，不保留完整记录。同一时刻只有一个连接可输入或调整尺寸。
+- 只有 shell 输出 OSC 133 标记时才有命令块：zsh、fish、`cmd.exe` 和自定义 profile 默认没有，除非其自身配置输出这些标记。在提示符处整屏清除（例如 Ctrl+L）会清掉该提示符所在行，下一条命令因此没有行号。命令失败时 PowerShell 报告 `$LASTEXITCODE`，它可能属于更早运行的原生程序；bash 对目录中的非 ASCII 字符只编码其第一个字节。提示符在输入行上打印的右对齐部分会包含在命令文本中。快照帧，或客户端在全屏程序运行期间连接时该程序退出后的那一帧，最多可携带 `maxBlocks` 个命令块及其命令文本。
+- bash 集成会替换导出给 Host 的 `PROMPT_COMMAND`；仅在 `PROMPT_COMMAND` 为空时才设置它的启动文件会跳过自己的值。启动文件覆盖 `PROMPT_COMMAND` 且未保留集成的条目时，不会出现标记，`PROMPT_COMMAND` 仍处于导出状态，没有该启动文件的子 bash 可能报告找不到其中的命令。
+- 某些终端防护产品可能会标记以 `-EncodedCommand` 启动的 PowerShell；`shellIntegration.enabled: false` 启动时不带该参数。
 
 <a id="dev-note"></a>
 ### 开发备注

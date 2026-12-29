@@ -8,7 +8,7 @@ import { RemoteError, remoteErrorOf, type RemoteResult, type RemoteStreamHandle,
 import type {} from '@deepseek-ai/dsh-api-terminal-controller/remote'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
-  TerminalInput, TerminalEnvironment, TerminalFrame, TerminalHandBackOutcome,
+  TerminalBlockPart, TerminalInput, TerminalEnvironment, TerminalFrame, TerminalHandBackOutcome, TerminalScreenPage,
   WebTerminalId, WebTerminalInfo,
 } from '../types.ts'
 
@@ -309,6 +309,19 @@ export class TerminalView {
    */
   async handBack(confirmed: boolean): Promise<TerminalHandBackOutcome> {
     return valueOf(await this.remote.handBack(this.sessionId, this.id, confirmed))
+  }
+
+  /**
+   * Read one command block's typed command or output from the Host screen.
+   * @param sequence - block ordinal from a frame's `blocks`.
+   * @param part - command or output.
+   * @returns the text within the Host bound, or `undefined` when the block's rows left the terminal history.
+   * @throws RemoteError when the request fails otherwise; the view and its attachment are unaffected.
+   */
+  async blockText(sequence: number, part: TerminalBlockPart): Promise<TerminalScreenPage | undefined> {
+    const result = await this.remote.blockText(this.sessionId, this.id, sequence, part)
+    if (!result.ok && remoteErrorOf(result.error)?.code === 'terminal/block-unavailable') return undefined
+    return valueOf(result)
   }
 
   /**

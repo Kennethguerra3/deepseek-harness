@@ -27,6 +27,13 @@
 /* Every match is filled with the document-selection token, which follows the theme; the addon outlines the current
    match. The fill lies above the text, so it must not take the pointer from selection and links. */
 .screen :global(.xterm-find-result-decoration) { background: var(--dsw-alias-bg-document-selection); pointer-events: none; }
+/* A command block's state bar on the left edge of its prompt row. xterm sizes the decoration to one cell; the bar keeps
+   it narrow so the pointer still selects text from the rest of that cell. */
+.screen .blockMark { width: 6px !important; cursor: pointer; }
+.screen .blockMark::before { content: ''; position: absolute; inset: 2px auto 2px 0; width: 2px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-state-idle-primary); }
+.screen .blockMark[data-state='running']::before { background: var(--dsw-alias-state-business-primary); }
+.screen .blockMark[data-state='ok']::before { background: var(--dsw-alias-state-success-primary); }
+.screen .blockMark[data-state='error']::before { background: var(--dsw-alias-state-error-primary); }
 .error { margin: 0; padding: 10px 12px; overflow-wrap: anywhere; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-l2); }
 .empty { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 16px; min-height: 0; padding: 24px; overflow: auto; text-align: center; }
 .emptyMessage { max-width: 28ch; margin: 0; line-height: 1.6; overflow-wrap: anywhere; }

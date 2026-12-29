@@ -1,7 +1,7 @@
 /** Rendered screen text and newest-relative pages over a real headless emulator. */
 import { Terminal } from '@xterm/headless'
-import { afterEach, describe, expect, it } from 'vitest'
-import { cursorLineStart, lastContentRow, pageLines, renderLines } from '../src/screen.ts'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cursorLineStart, headWithin, lastContentRow, pageLines, renderLines, renderRange } from '../src/screen.ts'
 
 const terminals: Terminal[] = []
 afterEach(() => { for (const terminal of terminals.splice(0)) terminal.dispose() })
@@ -52,6 +52,55 @@ describe('renderLines', () => {
     const terminal = await screen('one\r\n\r\n')
     expect(rendered(terminal)).toEqual(['one', '', ''])
     expect(lastContentRow(terminal.buffer.active)).toBe(2)
+  })
+})
+
+describe('renderRange', () => {
+  it('cuts the first and last rows at their columns', async () => {
+    const terminal = await screen('$ echo one\r\ntwo three\r\n')
+    expect(renderRange(terminal.buffer.active, { row: 0, col: 2 }, { row: 1, col: 3 })).toEqual(['echo one', 'two'])
+    expect(renderRange(terminal.buffer.active, { row: 1, col: 4 }, { row: 1, col: 9 })).toEqual(['three'])
+  })
+
+  it('joins wrapped rows and clamps columns past the row width', async () => {
+    const terminal = await screen('> 0123456789abcdefghij\r\n', 10)
+    expect(renderRange(terminal.buffer.active, { row: 0, col: 2 }, { row: 3, col: 0 })).toEqual(['0123456789abcdefghij', ''])
+    expect(renderRange(terminal.buffer.active, { row: 0, col: 50 }, { row: 0, col: 99 })).toEqual([''])
+  })
+
+  it('ignores rows outside the buffer', async () => {
+    const terminal = await screen('one')
+    expect(renderRange(terminal.buffer.active, { row: -1, col: 0 }, { row: 99, col: 1 })).toEqual(['one', '', '', '', '', ''])
+  })
+})
+
+describe('headWithin', () => {
+  it('keeps whole leading graphemes within the byte bound', () => {
+    expect(headWithin('abc', 2)).toBe('ab')
+    expect(headWithin('终端', 5)).toBe('终')
+    expect(headWithin('终端', 6)).toBe('终端')
+    expect(headWithin('👩‍👩‍👧x', 10)).toBe('')
+    expect(headWithin('', 4)).toBe('')
+    expect(headWithin('ae\u0301x', 2)).toBe('a')
+    expect(headWithin('a👩🏻x', 5)).toBe('a')
+    expect(headWithin('a👩🏻x', 9)).toBe('a👩🏻')
+  })
+
+  it('segments only the grapheme at the cut, within the bound, and nothing when the text fits', () => {
+    const segment = vi.spyOn(Intl.Segmenter.prototype, 'segment')
+    const containing = vi.fn()
+    try {
+      expect(headWithin('x'.repeat(100), 100)).toHaveLength(100)
+      expect(segment).not.toHaveBeenCalled()
+      // Segments that cannot be iterated prove that the cut does not walk the text.
+      containing.mockImplementation((index: number) => ({ index, segment: 'x', input: '' }))
+      segment.mockImplementation(() => ({ containing, [Symbol.iterator]: () => { throw new Error('walked the text') } }))
+      expect(headWithin('x'.repeat(1_000_000), 100)).toHaveLength(100)
+      expect(segment.mock.calls.map(([input]) => input.length)).toEqual([102])
+      expect(containing).toHaveBeenCalledExactlyOnceWith(100)
+    } finally {
+      segment.mockRestore()
+    }
   })
 })
 

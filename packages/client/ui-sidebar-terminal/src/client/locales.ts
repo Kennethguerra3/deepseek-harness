@@ -39,6 +39,13 @@ export const zh = {
   'search.count': '第 {current} 项，共 {total} 项', 'search.noResults': '无结果',
   'search.pending': '按 Enter 键搜索',
   'link.hint': '按住 Ctrl 单击以打开', 'link.hintMac': '按住 ⌘ 单击以打开',
+  'block.previous': '上一条命令', 'block.next': '下一条命令',
+  'block.copyCommand': '复制命令', 'block.copyOutput': '复制输出',
+  'block.running': '运行中', 'block.succeeded': '成功，用时 {duration}',
+  'block.failed': '退出码 {code}，用时 {duration}', 'block.ended': '已结束，用时 {duration}',
+  'block.copyFailed': '无法复制：输出已不在终端历史中。',
+  /** Locale tag for the duration number format. */
+  'block.locale': 'zh-CN',
 } satisfies Record<string, string>
 
 /** English terminal copy. */
@@ -73,6 +80,12 @@ export const en = {
   'search.count': '{current} of {total}', 'search.noResults': 'No results',
   'search.pending': 'Press Enter to search',
   'link.hint': 'Ctrl+click to open', 'link.hintMac': '⌘+click to open',
+  'block.previous': 'Previous command', 'block.next': 'Next command',
+  'block.copyCommand': 'Copy command', 'block.copyOutput': 'Copy output',
+  'block.running': 'Running', 'block.succeeded': 'Succeeded in {duration}',
+  'block.failed': 'Exit code {code} in {duration}', 'block.ended': 'Ended in {duration}',
+  'block.copyFailed': 'Could not copy. The output is no longer in the terminal history.',
+  'block.locale': 'en',
 } satisfies Record<keyof typeof zh, string>
 
 /** Japanese copy, checked against the English keys. */
@@ -122,6 +135,12 @@ export const ja = {
   'search.count': '{current} / {total} 件', 'search.noResults': '結果なし',
   'search.pending': 'Enter キーで検索',
   'link.hint': 'Ctrl+クリックで開く', 'link.hintMac': '⌘+クリックで開く',
+  'block.previous': '前のコマンド', 'block.next': '次のコマンド',
+  'block.copyCommand': 'コマンドをコピー', 'block.copyOutput': '出力をコピー',
+  'block.running': '実行中', 'block.succeeded': '成功（{duration}）',
+  'block.failed': '終了コード {code}（{duration}）', 'block.ended': '終了（{duration}）',
+  'block.copyFailed': 'コピーできませんでした。出力はターミナルの履歴に残っていません。',
+  'block.locale': 'ja-JP',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -156,6 +175,12 @@ export const es = {
   'search.count': '{current} de {total}', 'search.noResults': 'Sin resultados',
   'search.pending': 'Pulse Intro para buscar',
   'link.hint': 'Ctrl+clic para abrir', 'link.hintMac': '⌘+clic para abrir',
+  'block.previous': 'Comando anterior', 'block.next': 'Comando siguiente',
+  'block.copyCommand': 'Copiar comando', 'block.copyOutput': 'Copiar salida',
+  'block.running': 'En curso', 'block.succeeded': 'Terminó bien en {duration}',
+  'block.failed': 'Código de salida {code} en {duration}', 'block.ended': 'Terminó en {duration}',
+  'block.copyFailed': 'No se pudo copiar. La salida ya no está en el historial del terminal.',
+  'block.locale': 'es',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -190,6 +215,12 @@ export const fr = {
   'search.count': '{current} sur {total}', 'search.noResults': 'Aucun résultat',
   'search.pending': 'Appuyez sur Entrée pour rechercher',
   'link.hint': 'Ctrl+clic pour ouvrir', 'link.hintMac': '⌘+clic pour ouvrir',
+  'block.previous': 'Commande précédente', 'block.next': 'Commande suivante',
+  'block.copyCommand': 'Copier la commande', 'block.copyOutput': 'Copier la sortie',
+  'block.running': 'En cours', 'block.succeeded': 'Réussie en {duration}',
+  'block.failed': 'Code de sortie {code} en {duration}', 'block.ended': 'Terminée en {duration}',
+  'block.copyFailed': 'Copie impossible. La sortie ne figure plus dans l’historique du terminal.',
+  'block.locale': 'fr',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -224,6 +255,12 @@ export const de = {
   'search.count': '{current} von {total}', 'search.noResults': 'Keine Ergebnisse',
   'search.pending': 'Zum Suchen Eingabetaste drücken',
   'link.hint': 'Strg+Klick zum Öffnen', 'link.hintMac': '⌘+Klick zum Öffnen',
+  'block.previous': 'Vorheriger Befehl', 'block.next': 'Nächster Befehl',
+  'block.copyCommand': 'Befehl kopieren', 'block.copyOutput': 'Ausgabe kopieren',
+  'block.running': 'Läuft', 'block.succeeded': 'Erfolgreich nach {duration}',
+  'block.failed': 'Exitcode {code} nach {duration}', 'block.ended': 'Beendet nach {duration}',
+  'block.copyFailed': 'Kopieren nicht möglich. Die Ausgabe ist nicht mehr im Terminalverlauf.',
+  'block.locale': 'de',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -258,6 +295,12 @@ export const ru = {
   'search.count': '{current} из {total}', 'search.noResults': 'Нет результатов',
   'search.pending': 'Нажмите Enter для поиска',
   'link.hint': 'Ctrl+щелчок, чтобы открыть', 'link.hintMac': '⌘+щелчок, чтобы открыть',
+  'block.previous': 'Предыдущая команда', 'block.next': 'Следующая команда',
+  'block.copyCommand': 'Копировать команду', 'block.copyOutput': 'Копировать вывод',
+  'block.running': 'Выполняется', 'block.succeeded': 'Успешно за {duration}',
+  'block.failed': 'Код выхода {code} за {duration}', 'block.ended': 'Завершено за {duration}',
+  'block.copyFailed': 'Не удалось скопировать. Вывода больше нет в истории терминала.',
+  'block.locale': 'ru',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -292,4 +335,10 @@ export const pt = {
   'search.count': '{current} de {total}', 'search.noResults': 'Nenhum resultado',
   'search.pending': 'Pressione Enter para pesquisar',
   'link.hint': 'Ctrl+clique para abrir', 'link.hintMac': '⌘+clique para abrir',
+  'block.previous': 'Comando anterior', 'block.next': 'Próximo comando',
+  'block.copyCommand': 'Copiar comando', 'block.copyOutput': 'Copiar saída',
+  'block.running': 'Em execução', 'block.succeeded': 'Concluído em {duration}',
+  'block.failed': 'Código de saída {code} em {duration}', 'block.ended': 'Encerrado em {duration}',
+  'block.copyFailed': 'Não foi possível copiar. A saída não está mais no histórico do terminal.',
+  'block.locale': 'pt',
 } satisfies Record<keyof typeof en, string>

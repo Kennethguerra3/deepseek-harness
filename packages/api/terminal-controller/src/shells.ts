@@ -41,7 +41,12 @@ function executableName(path: string): string {
   return path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1)
 }
 
-function shellKind(path: string): string {
+/**
+ * Name a shell by its executable, ignoring directory, letter case and a Windows `.exe` suffix.
+ * @param path - executable path or PATH name.
+ * @returns the lowercase executable name, such as `bash` or `pwsh`.
+ */
+export function shellKind(path: string): string {
   return executableName(path).toLowerCase().replace(/\.exe$/u, '')
 }
 
