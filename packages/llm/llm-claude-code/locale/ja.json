@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Claude Code（サブスクリプション）",
+    "description": "このコンピューターでサインイン済みの Claude Code CLI を通じて、Claude モデルをモデルピッカーに追加します。リクエストには Claude サブスクリプションが使われます。ターミナルで `claude auth login` を一度実行してサインインしてください。"
+  }
+}

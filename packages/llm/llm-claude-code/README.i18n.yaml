@@ -1,0 +1,61 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/llm/llm-claude-code/README.md
+/:
+  en: 2d33d1f80976478e
+  zh: afeb71ef211d892f
+/deepseek-ai-dsh-llm-claude-code:
+  en: 61d4bf476e0fb131
+  zh: 34a864286ff6478a
+/deepseek-ai-dsh-llm-claude-code/summary:
+  en: fb2219606c47ce9e
+  zh: 50e8a2d899410a36
+/deepseek-ai-dsh-llm-claude-code/table-of-contents:
+  en: 23386452a66b2fbd
+  zh: 4cf93c4bf17b3da2
+/deepseek-ai-dsh-llm-claude-code/use-this-package:
+  en: 1fd58cfe1a04b747
+  zh: 6a11e78078a05614
+/deepseek-ai-dsh-llm-claude-code/understand-the-implementation:
+  en: 8c4ac51d7b52002d
+  zh: b7d8ad9e793ed2b6
+/deepseek-ai-dsh-llm-claude-code/further-exploration:
+  en: cf4ae0946278d3f4
+  zh: a5c91c32ada543c9
+/deepseek-ai-dsh-llm-claude-code/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-llm-claude-code/model-experience/conversation-format-section:
+  en: 455c318336939e79
+  zh: 6b0bc5bde508847a
+/deepseek-ai-dsh-llm-claude-code/model-experience/conversation-format-section/what-the-model-sees:
+  en: f9293544abc167c5
+  zh: fe637b6e2ff8cce7
+/deepseek-ai-dsh-llm-claude-code/model-experience/conversation-format-section/what-the-model-sees/conversation-format-text:
+  en: 9d4eef1b2fbfcaed
+  zh: 795230d4bc4668f8
+/deepseek-ai-dsh-llm-claude-code/model-experience/conversation-format-section/token-effect:
+  en: 0c86580ad961077c
+  zh: b9aa034d58a5e61d
+/deepseek-ai-dsh-llm-claude-code/model-experience/conversation-format-section/kv-cache-effect:
+  en: 4a8277fea4ad7696
+  zh: 8dbcc3145d15381c
+/deepseek-ai-dsh-llm-claude-code/model-experience/conversation-messages:
+  en: 3747992f64ac2656
+  zh: 77cc6bc2bf3d18cd
+/deepseek-ai-dsh-llm-claude-code/model-experience/conversation-messages/what-the-model-sees:
+  en: 2fa82c953c454ea8
+  zh: 648d9c30b6ede227
+/deepseek-ai-dsh-llm-claude-code/model-experience/conversation-messages/token-effect:
+  en: 04ea98a40aa3aa17
+  zh: be9c5f93ed8539cb
+/deepseek-ai-dsh-llm-claude-code/model-experience/conversation-messages/kv-cache-effect:
+  en: 62f0775a303bab7a
+  zh: 9f763a40e7b15b9a
+/deepseek-ai-dsh-llm-claude-code/known-limitations-and-deferred-work:
+  en: 8a725e51deafc7c2
+  zh: 6ac9efb4d104de9d
+/deepseek-ai-dsh-llm-claude-code/known-limitations-and-deferred-work/dev-note:
+  en: f34a77bedd49a844
+  zh: af8ec475b7ceed41

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Claude Code (subscription)",
+    "description": "Adds Claude models to the model picker through the Claude Code CLI signed in on this computer. Requests use your Claude subscription; sign in once with `claude auth login` in a terminal."
+  }
+}

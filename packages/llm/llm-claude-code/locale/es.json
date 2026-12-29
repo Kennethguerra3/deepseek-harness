@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Claude Code (suscripción)",
+    "description": "Añade los modelos de Claude al selector de modelos a través de la CLI de Claude Code con sesión iniciada en este equipo. Las solicitudes usan tu suscripción de Claude; inicia sesión una vez con `claude auth login` en una terminal."
+  }
+}

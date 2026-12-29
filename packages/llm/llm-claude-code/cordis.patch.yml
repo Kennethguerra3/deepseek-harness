@@ -1,0 +1,5 @@
+# Optional model route over the Claude Code CLI signed in on this computer.
+# Shipped profiles do not include this layer; the Config schema supplies every default.
+- insert:
+    - id: llm-claude-code
+      name: '@deepseek-ai/dsh-llm-claude-code'

@@ -32,6 +32,9 @@
 /configure-models/advanced-configuration/deepseek-account-models:
   en: fc09d02a89b211a7
   zh: e0f23a8912a24178
+/configure-models/advanced-configuration/claude-code-subscription-models:
+  en: a50fb1746cf937c2
+  zh: f34a4384c6446919
 /configure-models/advanced-configuration/reasoning-effort:
   en: 94d031658b759b07
   zh: 5ca1a30b323c885b

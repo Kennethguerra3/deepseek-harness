@@ -146,6 +146,10 @@ Pi-ai 的 `input` 接受 `text` 和 `image`，且只作用于该模型。显式�
 
 需要更新版 DeepSeek Harness 的模型会以 `CLIENT_UPGRADE_REQUIRED` 失败，并写明需要安装的版本。列表、兜底和门控规则见[账号提供方参考](../../../packages/llm/llm-deepseek-account/README.zh.md)。
 
+### Claude Code 订阅的模型
+
+可选插件 **Claude Code（订阅）** 通过本机已登录的 Claude Code CLI 发送每个请求，因此请求计入该 Claude 订阅，而不是 API key。DeepSeek Harness 不读取登录信息本身。先在终端运行一次 `claude auth login`，在**插件**页启用该插件，然后在模型选择器的 **Claude Code (subscription)** 下选择模型。模型页不为它提供编辑器：模型由 CLI 列出。这些模型只接受文本，每个请求启动一个 CLI 进程。配置与限制见 [Claude Code 提供方参考](../../../packages/llm/llm-claude-code/README.zh.md)。
+
 ### 推理等级
 
 对于声明了推理等级的模型，模型选择器会提供**推理等级**菜单。内置提供商的模型从已安装目录继承其等级，DeepSeek 的模型沿用适配器提供的等级。手动录入的模型在添加等级之前不声明任何等级，因此模型菜单里不会出现推理等级项，由端点自身的默认值决定模型是否思考。

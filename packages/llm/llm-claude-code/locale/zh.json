@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Claude Code（订阅）",
+    "description": "通过本机已登录的 Claude Code CLI 将 Claude 模型添加到模型选择器。请求使用你的 Claude 订阅；请先在终端运行一次 `claude auth login` 登录。"
+  }
+}

@@ -145,6 +145,10 @@ A signed-in DeepSeek account lists its models from the account service, so the M
 
 A model that needs a newer DeepSeek Harness fails with `CLIENT_UPGRADE_REQUIRED`, which names the version to install. The [account provider reference](../../../packages/llm/llm-deepseek-account/README.md) owns the listing, fallback, and gating rules.
 
+### Claude Code subscription models
+
+The optional **Claude Code (subscription)** plugin sends each request through the Claude Code CLI that is signed in on this computer, so the request is billed to that Claude subscription rather than to an API key. DeepSeek Harness never reads the sign-in itself. Run `claude auth login` in a terminal once, enable the plugin on the **Plugins** page, and pick a model under **Claude Code (subscription)** in the model picker. The Models page offers no editor for it: the CLI lists the models. These models take text only, and every request starts one CLI process. The [Claude Code provider reference](../../../packages/llm/llm-claude-code/README.md) owns the configuration and limits.
+
 ### Reasoning effort
 
 The model picker offers an **Effort** menu for a model that declares reasoning levels. A built-in provider's models inherit their levels from the installed catalog, and DeepSeek's models keep the adapter's levels. A model you enter by hand declares none until you add them, so until then the Effort entry does not appear in the menu and the endpoint's own default decides whether the model thinks.

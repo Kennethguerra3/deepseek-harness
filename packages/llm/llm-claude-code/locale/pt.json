@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Claude Code (assinatura)",
+    "description": "Adiciona os modelos Claude ao seletor de modelos por meio da CLI do Claude Code com sessão iniciada neste computador. As solicitações usam sua assinatura do Claude; inicie sessão uma vez com `claude auth login` em um terminal."
+  }
+}

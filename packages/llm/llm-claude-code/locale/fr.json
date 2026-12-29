@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Claude Code (abonnement)",
+    "description": "Ajoute les modèles Claude au sélecteur de modèles via la CLI Claude Code connectée sur cet ordinateur. Les requêtes utilisent votre abonnement Claude ; connectez-vous une fois avec `claude auth login` dans un terminal."
+  }
+}
