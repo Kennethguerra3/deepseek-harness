@@ -10,6 +10,7 @@ import type {
   EnvironmentId, EnvironmentView, IWorkspaces, WorkspaceId, WorkspaceSnapshot, WorkspaceView,
 } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { DesktopSessionAttentionBridge } from '@deepseek-ai/dsh-client-ui-session-status/types'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { HostObservable, PropsRenderSlots, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ShortcutCommand } from '@deepseek-ai/dsh-client-shortcuts/client'
@@ -270,6 +271,51 @@ describe('ui-workspace apply', () => {
     ])
   })
 
+  it('opens the Session named by a Desktop notification, reports one it cannot open, and releases the listener', async () => {
+    let openRequested: ((id: SessionId) => void) | undefined
+    const unsubscribe = vi.fn()
+    const attention: DesktopSessionAttentionBridge = {
+      notify: vi.fn(async () => {}),
+      subscribe: vi.fn((listener: (id: SessionId) => void) => { openRequested = listener; return unsubscribe }),
+    }
+    vi.stubGlobal('dshDesktop', { protocolVersion: 1, attention })
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    const b = await bench()
+    onTestFinished(() => b.ctx.fiber.dispose())
+    declare(b.slots, 'shell.overlay')
+    const fiber = b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
+    await fiber.await()
+    const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    onTestFinished(() => { warning.mockRestore() })
+    const openSession = vi.spyOn(b.ctx.uiWorkspace, 'openSession').mockImplementation(() => {})
+    openRequested?.(sid('one'))
+    expect(openSession).toHaveBeenCalledWith(sid('one'))
+    expect(toast.hooks.toast.getSnapshot()).toBeNull()
+
+    openSession.mockImplementationOnce(() => { throw new Error('sessions.retain: unknown session gone') })
+    openRequested?.(sid('gone'))
+    expect(toast.hooks.toast.getSnapshot()).toMatchObject({ kind: 'sessionUnavailable' })
+    expect(warning).toHaveBeenCalledWith('desktop notification Session unavailable:', expect.any(Error))
+
+    b.setWorkspaces(workspaceState([], [sid('archived')]))
+    openRequested?.(sid('archived'))
+    expect(openSession).not.toHaveBeenCalledWith(sid('archived'))
+    expect(toast.hooks.toast.getSnapshot()).toMatchObject({ kind: 'archivedNotOpenable' })
+    await fiber.dispose()
+    expect(unsubscribe).toHaveBeenCalledOnce()
+  })
+
+  it('does not follow notification clicks from an older Desktop protocol', async () => {
+    const subscribe = vi.fn<DesktopSessionAttentionBridge['subscribe']>(() => () => {})
+    vi.stubGlobal('dshDesktop', { protocolVersion: 0, attention: { notify: vi.fn(), subscribe } })
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    const b = await bench()
+    onTestFinished(() => b.ctx.fiber.dispose())
+    await b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    expect(subscribe).not.toHaveBeenCalled()
+  })
+
   it('publishes the Workspace access Hook over the remoteAccess service', async () => {
     const b = await bench()
     onTestFinished(() => b.ctx.fiber.dispose())
@@ -372,7 +418,7 @@ describe('ui-workspace apply', () => {
     expect(rowToastEntry.store).toBeUndefined()
     expect(b.slots.entries('workspace.toast').map(row => row.options.key)).toEqual([
       'readingFailed',
-      'sessionIdCopied', 'sessionIdCopyFailed', 'pinFailed', 'unpinFailed', 'archivedNotOpenable',
+      'sessionIdCopied', 'sessionIdCopyFailed', 'pinFailed', 'unpinFailed', 'archivedNotOpenable', 'sessionUnavailable',
       'defaultWorkspaceFailed', 'shortcutForkFailed', 'createFailed', 'forkRequiresOpen', 'archived', 'stoppedAndArchived',
       'workspaceSessionsArchived', 'workspaceSessionsActive', 'workspaceSessionsArchiveFailed',
     ])

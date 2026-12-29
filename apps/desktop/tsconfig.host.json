@@ -58,6 +58,9 @@
     },
     {
       "path": "../../packages/util/values"
+    },
+    {
+      "path": "../../packages/client/ui-session-status/tsconfig.host.json"
     }
   ],
   "exclude": [

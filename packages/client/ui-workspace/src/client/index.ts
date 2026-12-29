@@ -32,6 +32,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 // Type-only: pulls the useSessionStatus root standard-hook merge.
 import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
+import type { DesktopSessionAttentionBridge } from '@deepseek-ai/dsh-client-ui-session-status/types'
 import {
   type ArchiveSessionInjected, type DirectoryFlowSlotName, type EditProjectDialogInjected, type ForkSessionInjected,
   menuOpenStateFactory, type PinSessionInjected, type SessionArchiveConfirmInjected, type SessionArchiveConfirmRequest,
@@ -323,6 +324,25 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     },
   }
   registerToasts(ctx, viewStore, toastActions)
+  // A Desktop notification can outlive its Session or name one archived since it appeared.
+  const carrier = (globalThis as typeof globalThis & {
+    dshDesktop?: { readonly protocolVersion: number; readonly attention?: DesktopSessionAttentionBridge }
+  }).dshDesktop
+  const attention = carrier?.protocolVersion === 1 ? carrier.attention : undefined
+  if (attention !== undefined) {
+    ctx.effect(() => attention.subscribe((sessionId) => {
+      if (archivedSet.getSnapshot().has(sessionId)) {
+        notify({ kind: 'archivedNotOpenable' })
+        return
+      }
+      try {
+        openSession(sessionId)
+      } catch (error: unknown) {
+        console.warn('desktop notification Session unavailable:', error)
+        notify({ kind: 'sessionUnavailable' })
+      }
+    }), 'ui-workspace: desktop attention navigation')
+  }
   const rowToastInjected = (): Pick<RowToastInjected, 'hooks' | 'dismissToast'> => ({
     hooks: { toast: rowToast },
     dismissToast: () => { rowToast.set(null) },

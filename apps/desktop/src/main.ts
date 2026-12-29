@@ -75,6 +75,7 @@ import { DesktopQuitConfirmation } from './quit-confirmation.ts'
 import { hasLinuxTrayHost, hasLinuxTrayItem } from './linux-tray.ts'
 import { DesktopTray } from './tray.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
+import { DesktopSessionAttention } from './session-attention.ts'
 
 let appImageWork = Promise.resolve()
 let canMoveImage = (): boolean => true
@@ -84,7 +85,11 @@ function appImageDataHome(): string {
   return data && isAbsolute(data) ? data : join(app.getPath('home'), '.local', 'share')
 }
 
-let focusPrimaryWindow = (_secondLaunch?: boolean): void => {}
+/**
+ * Activate the mandatory update, Welcome, or workspace window that the current state selects.
+ * Returns the workspace window only when it was activated.
+ */
+let focusPrimaryWindow = (_secondLaunch?: boolean): BrowserWindow | undefined => undefined
 let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
 let shuttingDown = false
 /**
@@ -560,6 +565,9 @@ async function main(): Promise<void> {
     }
     return mainWindow
   }
+  const sessionAttention = new DesktopSessionAttention(() => locale, () => focusPrimaryWindow())
+  const disposeSessionAttention = sessionAttention.install(assertProductSender)
+  app.on('will-quit', disposeSessionAttention)
   const textures = createDesktopSharedTextures(app.getAppPath(), () => mainWindow)
   app.on('child-process-gone', (_event, details) => {
     // A new GPU process can composite on another adapter.
@@ -1615,6 +1623,8 @@ async function main(): Promise<void> {
   let openingWelcome: Promise<void> | undefined
   const showWelcome = (): Promise<void> => {
     if (quitting) return Promise.resolve()
+    // Reminders belong to the workspace that Welcome replaces.
+    sessionAttention.clear()
     if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) {
       if (!welcomeWindow.isVisible()) void track('auth_page_view', {})
       welcomeWindow.show()
@@ -1702,20 +1712,20 @@ async function main(): Promise<void> {
   } else if (app.isPackaged || process.env.DSH_DESKTOP_DEV_APP === '1') app.setAsDefaultProtocolClient('dsh')
 
   focusPrimaryWindow = (secondLaunch = false) => {
-    if (quitting) return
+    if (quitting) return undefined
     if (isMandatory()) {
       if (mainWindow) pendingLinuxCloses.delete(mainWindow)
       mandatoryUI?.focus()
-      return
+      return undefined
     }
     const window = welcomeWindow ?? mainWindow
     if (window === undefined || window.isDestroyed()) {
-      try { createMainWindow() } catch (error) { reportFatal(error, 'main'); return }
+      try { createMainWindow() } catch (error) { reportFatal(error, 'main'); return undefined }
       void (backend.state.phase === 'ready' ? openInitialWindow() : navigateMain(applicationUrl)).catch((error: unknown) => { reportFatal(error, 'main') })
-      return
+      return undefined
     }
     // Startup and sign-out select the visible window before activation may reveal the workspace.
-    if (window === mainWindow && !enteredWorkspace) return
+    if (window === mainWindow && !enteredWorkspace) return undefined
     pendingLinuxCloses.delete(window)
     if (window.isMinimized()) window.restore()
     else if (secondLaunch && process.platform === 'linux' && app.commandLine.getSwitchValue('ozone-platform') === 'wayland'
@@ -1726,6 +1736,7 @@ async function main(): Promise<void> {
     }
     window.show()
     window.focus()
+    return window === mainWindow ? window : undefined
   }
 
   app.on('open-url', (event, url) => {

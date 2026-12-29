@@ -1,5 +1,32 @@
-/** Browser-safe Session reading state and Remote requests. */
+/** Browser-safe Session reading state, Remote requests, and the Desktop Session reminder bridge. */
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+
+/** Session transition a Desktop reminder reports. */
+export type DesktopSessionAttentionKind = 'completed' | 'failed' | 'needs-input'
+
+/** Renderer facts the Desktop shell validates before it presents a Session reminder. */
+export interface DesktopSessionAttentionRequest {
+  readonly kind: DesktopSessionAttentionKind
+  readonly sessionId: SessionId
+  /** Session display title; the system notification shows it, including on a lock screen. */
+  readonly title: string
+}
+
+/** Desktop preload operations for Session reminders; Web clients have no such bridge. */
+export interface DesktopSessionAttentionBridge {
+  /**
+   * Ask the shell for a native reminder; the shell validates the sender and every field.
+   * @param request - Session transition to present.
+   * @returns settles once the shell has presented or skipped the reminder; rejects an invalid request.
+   */
+  notify(request: DesktopSessionAttentionRequest): Promise<void>
+  /**
+   * Observe reminder clicks that activated this application window.
+   * @param listener - receives the Session whose reminder was clicked.
+   * @returns unsubscribe.
+   */
+  subscribe(listener: (sessionId: SessionId) => void): () => void
+}
 
 /** Host-confirmed reading state for one Session; turn numbers survive log-format migrations. */
 export interface SessionReadState {

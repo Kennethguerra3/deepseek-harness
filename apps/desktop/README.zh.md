@@ -55,6 +55,8 @@ Desktop Host 的 Platform API 请求与更新策略请求用相同的 Platform �
 
 账号凭据被服务端判定失效后，未配置官方 API key 时返回 Welcome；有可用 API key 时保持工作区打开。主动退出登录遵循相同规则。Welcome 和工作区均显示本地化的登录失效提示。
 
+Web 前端报告[会话状态变化](../../packages/client/ui-session-status/README.zh.md#use-this-package)且主窗口未聚焦时，Desktop 显示本地化系统通知，通知标题为会话标题，系统也可能在锁屏上显示该标题；Windows 任务栏按钮会闪烁，macOS Dock 图标会跳动。每个会话最多保留一条仍在显示的通知：同类通知会被跳过，不同类通知会替换原通知。最多同时保留八条通知，新通知会关闭最早的一条。在 Windows 上，超时后进入操作中心的通知仍可打开对应会话。点击通知时沿用重新打开应用的规则：强制更新期间或显示 Welcome 时，只激活该窗口，不打开会话；否则恢复工作区窗口并打开该会话。窗口获得焦点或被关闭、或返回 Welcome 时，会清除仍在显示的通知以及任务栏或 Dock 提醒。
+
 桌面麦克风访问仅允许主 `dsh-app://app` 页面发起的音频请求。macOS 使用系统麦克风授权、随包用途说明，以及主应用与 Helper 签名中的 `com.apple.security.device.audio-input` 权限。
 
 按 F12（多媒体功能键键盘上为 Fn+F12）、macOS 的 Command+Option+I 或 Windows 和 Linux 的 Ctrl+Shift+I，可切换当前获得焦点的应用页面的 DevTools，打包版本同样支持。应用菜单在隐藏和退出命令之前的独立分组中显示本地化的“开发者工具”命令。Windows 和 Linux 在标题栏的应用弹出菜单中显示开关，通过隐藏的原生应用菜单注册快捷键；macOS 的应用菜单保留隐藏的 F12 快捷键别名。更新遮罩和打包版本的内嵌浏览器禁用 DevTools。

@@ -83,6 +83,12 @@ export function registerToasts(
       }),
     }, ToastEntry<PropsRuntime<'workspace.toast', 'archivedNotOpenable'>>)
     yield ctx.slots.register({
+      name: 'workspace.toast', key: 'sessionUnavailable', locale: 'workspace',
+      inject: (): ToastDisplayInjected<'sessionUnavailable'> => ({
+        display: (_notice, t) => ({ text: t('toast.sessionUnavailable'), tone: 'warning' }),
+      }),
+    }, ToastEntry<PropsRuntime<'workspace.toast', 'sessionUnavailable'>>)
+    yield ctx.slots.register({
       name: 'workspace.toast', key: 'defaultWorkspaceFailed', locale: 'workspace',
       inject: (): ToastDisplayInjected<'defaultWorkspaceFailed'> => ({
         display: (_notice, t) => ({ text: t('defaultWorkspace.failed'), tone: 'warning' }),

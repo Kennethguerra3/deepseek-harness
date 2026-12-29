@@ -55,6 +55,24 @@ it('routes original-file requests through the trusted application bridge', async
   ])
 })
 
+it('forwards Session attention requests and releases click subscriptions', async () => {
+  vi.stubGlobal('location', new URL('dsh-app://app/'))
+  await import('../src/preload-app.ts')
+  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'dshDesktop')?.[1] as DshDesktopProductApi
+  const request = { kind: 'completed' as const, sessionId: 'one' as never, title: 'Task' }
+  await api.attention.notify(request)
+  expect(electron.ipcRenderer.invoke).toHaveBeenCalledWith(DESKTOP_IPC.sessionAttentionNotify, request)
+  const opened = vi.fn()
+  const off = api.attention.subscribe(opened)
+  const handle = electron.ipcRenderer.on.mock.calls.find(([channel]) => channel === DESKTOP_IPC.sessionAttentionOpen)?.[1] as
+    ((event: object, sessionId: typeof request.sessionId) => void) | undefined
+  expect(handle).toBeDefined()
+  handle?.({}, request.sessionId)
+  expect(opened).toHaveBeenCalledWith(request.sessionId)
+  off()
+  expect(electron.ipcRenderer.off).toHaveBeenCalledWith(DESKTOP_IPC.sessionAttentionOpen, handle)
+})
+
 it('limits product documents to update status and a native confirmation action', async () => {
   vi.stubGlobal('location', new URL('dsh-app://app/index.html'))
   await import('../src/preload-app.ts')
