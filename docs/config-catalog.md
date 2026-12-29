@@ -55,6 +55,25 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-action-cards -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-agent-accounts -->
+<a id="deepseek-aidsh-agent-accounts"></a>
+
+## `@deepseek-ai/dsh-agent-accounts`
+
+- `inject`: `subprocess`
+- `source`: [`packages/subagent/agent-accounts/src/index.ts`](../packages/subagent/agent-accounts/src/index.ts)
+
+```ts config-catalog
+/** Status freshness and the status command deadline, shared by every registered CLI. */
+export interface Config {
+  /** Milliseconds a status answers later reads before the next read runs the status command again; 0 keeps none. */
+  statusTtlMs: number
+  /** Deadline in milliseconds of one status command, including its process exit. */
+  statusTimeoutMs: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-agent-accounts -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-agent-default-model -->
 <a id="deepseek-aidsh-agent-default-model"></a>
 
@@ -3006,6 +3025,47 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-linear -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-llm-claude-code -->
+<a id="deepseek-aidsh-llm-claude-code"></a>
+
+## `@deepseek-ai/dsh-llm-claude-code`
+
+- `inject`: `llm` · `subprocess`
+- `source`: [`packages/llm/llm-claude-code/src/config.ts`](../packages/llm/llm-claude-code/src/config.ts)
+
+```ts config-catalog
+/** Deployment-owned display name, CLI location, child environment, time limits, and model metadata of the Claude Code route. */
+export interface Config {
+  /** Provider name shown in the model picker. */
+  displayName?: string
+  /** Path of the Claude Code executable; omitted to use the one the Agent SDK installs. */
+  executable?: string
+  /**
+   * Environment entries layered over the credential-scrubbed parent environment of the CLI process. A name that
+   * redirects requests or their sign-in, or that this route sets itself, is rejected at load.
+   */
+  env?: Record<string, string>
+  /** Whether requests ask for summarized reasoning text on models with adaptive thinking. */
+  thinkingDisplay?: ThinkingDisplay
+  /** Context window, in tokens, of a model Claude Code lists without the 1M marker. */
+  contextWindow?: number
+  /** Context window, in tokens, of a model Claude Code lists with the `[1m]` marker. */
+  extendedContextWindow?: number
+  /** Age in milliseconds after which the model picker, or the next request, asks Claude Code for its model list and account again. */
+  modelsMaxAgeMs?: number
+  /** Longest wait in milliseconds for Claude Code to report its model list and account. */
+  discoveryTimeoutMs?: number
+  /** Longest silence in milliseconds between two messages of a streaming response. */
+  streamIdleTimeoutMs?: number
+  /** Grace in milliseconds between the termination tiers of a Claude Code process. */
+  disposeGraceMs?: number
+}
+
+/** One {@link THINKING_DISPLAYS} value. */
+export type ThinkingDisplay = typeof THINKING_DISPLAYS[number]
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-llm-claude-code -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-llm-deepseek-account -->
 <a id="deepseek-aidsh-llm-deepseek-account"></a>
@@ -6850,6 +6910,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-client-ui-session-panel` | — | [`packages/client/ui-session-panel/src/index.ts`](../packages/client/ui-session-panel/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-session-status` | `remoteAccess` · `sessions` · `sessionPersistence` · `typert` | [`packages/client/ui-session-status/src/index.ts`](../packages/client/ui-session-status/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-settings` | — | [`packages/client/ui-settings/src/index.ts`](../packages/client/ui-settings/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-settings-agent-accounts` | — | [`packages/client/ui-settings-agent-accounts/src/index.ts`](../packages/client/ui-settings-agent-accounts/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-settings-agent-loop` | — | [`packages/client/ui-settings-agent-loop/src/index.ts`](../packages/client/ui-settings-agent-loop/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-settings-general` | — | [`packages/client/ui-settings-general/src/index.ts`](../packages/client/ui-settings-general/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-settings-session-log` | — | [`packages/client/ui-settings-session-log/src/index.ts`](../packages/client/ui-settings-session-log/src/index.ts) |
