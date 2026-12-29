@@ -413,6 +413,8 @@ Holds the registered agent CLIs, checks their sign-in status, and serves it to S
 ```ts cordis-catalog
 /**
  * Register one agent CLI until the returned handle is disposed. The caller wraps the disposal in its own effect.
+ * Two plugins that run the same CLI, such as the Claude Code subagent and the Claude Code model route, register under
+ * different ids, because each runs it with its own executable and environment and so may use another sign-in.
  * @param provider - the CLI's id, product name, sign-in guidance, status command, and status parser.
  * @returns the handle that explains a failed run and withdraws the registration.
  * @throws `AgentAccountError` with `AGENT_ACCOUNT_DUPLICATE` when another registration holds the id.

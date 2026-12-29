@@ -126,7 +126,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     methods: [
       {
         signature: 'register(provider: AgentCliAccountProvider): AgentCliAccountHandle',
-        description: 'Register one agent CLI until the returned handle is disposed. The caller wraps the disposal in its own effect.',
+        description: 'Register one agent CLI until the returned handle is disposed. The caller wraps the disposal in its own effect. Two plugins that run the same CLI, such as the Claude Code subagent and the Claude Code model route, register under different ids, because each runs it with its own executable and environment and so may use another sign-in.',
         parameters: [{ name: 'provider', description: 'the CLI\'s id, product name, sign-in guidance, status command, and status parser.' }],
         returns: 'the handle that explains a failed run and withdraws the registration.',
         throws: ['`AgentAccountError` with `AGENT_ACCOUNT_DUPLICATE` when another registration holds the id.'],
@@ -8019,7 +8019,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AgentCliStatusCommand',
-    declaration: 'export interface AgentCliStatusCommand {\n    readonly argv: readonly string[];\n    readonly env: Readonly<Record<string, string>>;\n    readonly graceMs: number;\n}',
+    declaration: 'export interface AgentCliStatusCommand {\n    readonly argv: readonly string[];\n    readonly env: Readonly<Record<string, string | undefined>>;\n    readonly graceMs: number;\n}',
   },
   {
     name: 'AgentCliStatusOutput',
