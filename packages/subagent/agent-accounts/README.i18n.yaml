@@ -1,0 +1,67 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/subagent/agent-accounts/README.md
+/:
+  en: c36c067a681514ce
+  zh: 04532479259468ca
+/deepseek-ai-dsh-agent-accounts:
+  en: 0581857324e9e027
+  zh: 7a38ff8105dc2275
+/deepseek-ai-dsh-agent-accounts/summary:
+  en: af524bb8ffe9c7b1
+  zh: 8e1f0ebb04d5bd85
+/deepseek-ai-dsh-agent-accounts/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 5b6bd00fce5371c3
+/deepseek-ai-dsh-agent-accounts/use-this-package:
+  en: 26a2e36e564e6519
+  zh: 6d51374949b49557
+/deepseek-ai-dsh-agent-accounts/use-this-package/when-to-choose-it:
+  en: aa42feabd60b24b0
+  zh: e0b6278a56f90d6d
+/deepseek-ai-dsh-agent-accounts/use-this-package/minimal-configuration:
+  en: 85751feba3b71aaa
+  zh: 2de45aa71b5570fd
+/deepseek-ai-dsh-agent-accounts/use-this-package/register-a-cli:
+  en: 463130d5a4049bdd
+  zh: 44dc696ec49422fe
+/deepseek-ai-dsh-agent-accounts/use-this-package/status-checks:
+  en: 2db0ac3067b4edc3
+  zh: dc10107321ac3666
+/deepseek-ai-dsh-agent-accounts/use-this-package/the-agentaccounts-remote:
+  en: 62afe6f1090976a8
+  zh: 7b99270e088f6843
+/deepseek-ai-dsh-agent-accounts/understand-the-implementation:
+  en: fb475873b42edb08
+  zh: dde47d57ab82c132
+/deepseek-ai-dsh-agent-accounts/further-exploration:
+  en: 7b9e9b5af2229b77
+  zh: 850bebaba20d3a73
+/deepseek-ai-dsh-agent-accounts/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-agent-accounts/model-experience/signed-out-failure:
+  en: 70030d1186ae7417
+  zh: d83dd30b240a3fb9
+/deepseek-ai-dsh-agent-accounts/model-experience/signed-out-failure/what-the-model-sees:
+  en: c702c4df5b88ddbc
+  zh: 284813e27d63a601
+/deepseek-ai-dsh-agent-accounts/model-experience/signed-out-failure/what-the-model-sees/tool-error-result:
+  en: 13869b1450144b79
+  zh: 3a6dee986bee814a
+/deepseek-ai-dsh-agent-accounts/model-experience/signed-out-failure/what-the-model-sees/completion-notice-diagnostic:
+  en: cb7321a58dbe7aac
+  zh: e88153ca8875fe99
+/deepseek-ai-dsh-agent-accounts/model-experience/signed-out-failure/token-effect:
+  en: d16966aa72661390
+  zh: 429ccce54e405bb6
+/deepseek-ai-dsh-agent-accounts/model-experience/signed-out-failure/kv-cache-effect:
+  en: 39adedaa18723765
+  zh: 0f0c717435dba12c
+/deepseek-ai-dsh-agent-accounts/known-limitations-and-deferred-work:
+  en: 016051e8511a2182
+  zh: f33d68a99a688208
+/deepseek-ai-dsh-agent-accounts/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: e88aeb617ffb74ea

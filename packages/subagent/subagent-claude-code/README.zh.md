@@ -82,6 +82,8 @@ Bundle 将 `tool-subagent-claude-code` 作为 Host 条目插入。内置 `chat` 
 
 省略 optional dependencies、当前平台不受支持或所选载荷缺失的安装会让提供方保持休眠，并在第一次委派时于 SDK 启动边界报告安全的 `query-start` / `unknown` 失败事实；不存在宿主 CLI 回退。原始产品错误只保留在内部 cause 链与提供方 Host 日志中。被取消的运行以 `aborted` 结算。
 
+加载 [`ctx.agentAccounts`](../agent-accounts/README.zh.md) 时，提供方以提供方名称在其中注册自己的 CLI，设置的**智能体账号**页面显示 CLI 自带的 `auth status --json`（从主目录运行，以提供方的 `env` 叠加在与运行相同的已清除环境之上）。该状态从不阻止委派。SDK query 启动失败或已开始的运行因轮次或预算上限以外的原因失败时，提供方再次运行状态命令，只有未登录的结果才会改变失败：启动以 `AgentAccountError` `AGENT_ACCOUNT_SIGNED_OUT` 拒绝，或运行的诊断以同一消息开头。原来失败的安全事实跟在该消息之后。该消息请模型让用户在终端中运行 `claude auth login`，并在运行环境设置了 `CLAUDE_CONFIG_DIR` 时保持相同取值；原来的失败保留为其 `cause`。密钥来源为 `/login managed key`（Anthropic Console 账号）的 `claude.ai` 登录显示为 API 密钥而非订阅；密钥来源只在 Host 中读取，从不离开 Host。离开状态命令的只有 `loggedIn`、登录方式和订阅套餐名；提供方从不读取 `.credentials.json`。
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -104,6 +106,7 @@ Bundle 将 `tool-subagent-claude-code` 作为 Host 条目插入。内置 `chat` 
 |---|---|
 | [`src/index.ts`](src/index.ts) | 插件入口：配置 schema、提供方注册 |
 | [`src/run.ts`](src/run.ts) | SDK query 生命周期、结果接受与权限处理 |
+| [`src/account.ts`](src/account.ts) | 供 `ctx.agentAccounts` 使用的 CLI 登录状态：按 SDK 顺序解析可执行文件与 `auth status --json` 解析 |
 | [`src/process.ts`](src/process.ts) | dispose（资源释放）时的 managed-range 逐级终止 |
 | [`cordis.patch.yml`](cordis.patch.yml) | 注册提供方并添加预设委派工具的 Profile 配置层 |
 
@@ -149,7 +152,7 @@ Claude Code 子级会在一个全新的 SDK query 中接收独立文本任务。
 
 #### 模型看到什么
 
-通过 `dsh-tool-subagent`，父模型先收到子任务名称，随后收到 Claude Code 最终答案或带停止原因与安全诊断的失败通知。诊断只包含固定的阶段、类别和已观测的协议或进程事实。产品推理、中间消息、工具活动、stderr、用量、产品标识符、命令、路径与原始协议载荷不会复制到父 Session。
+通过 `dsh-tool-subagent`，父模型先收到子任务名称，随后收到 Claude Code 最终答案或带停止原因与安全诊断的失败通知。诊断只包含固定的阶段、类别和已观测的协议或进程事实；新的状态检查发现 CLI 未登录时，这些事实前面还有[登录文本](../agent-accounts/README.zh.md#model-experience)。产品推理、中间消息、工具活动、stderr、用量、产品标识符、命令、路径与原始协议载荷不会复制到父 Session。
 
 #### Token 影响
 
@@ -169,7 +172,7 @@ Claude Code 子级会在一个全新的 SDK query 中接收独立文本任务。
 - **每次运行均新建一个 query 和一个进程**——不支持续接、恢复、池化、进度流或产品会话持久化。
 - **静态选择实例**——Profile 配置项固定提供方名称、可选模型与工具绑定；调用无法动态选择或修改提供方与模型，而且每个公开工具都需要唯一的 `toolName`。
 - **宿主设置有意保持权威**——省略 `model` 时由项目与用户设置选择模型；原生设置始终保留其余工具和行为，本提供方不提供经过筛选或与宿主环境隔离的生产模式。
-- **身份验证与账户状态仍由原生机制管理**——Bundle 会提供 CLI，但不会创建账户、登录或改写 Claude 设置；配置与身份验证失败会公开其生命周期阶段与安全的 `unknown` 回退，而不会增加单独的公开分类。
+- **身份验证与账户状态仍由原生机制管理**——Bundle 会提供 CLI，但不会创建账户、登录或改写 Claude 设置；只有 `ctx.agentAccounts` 读到 CLI 未登录时的失败有自己的错误，其他配置与身份验证失败会公开其生命周期阶段与安全的 `unknown` 回退，而不会增加单独的公开分类。状态从主目录读取，因此用自身设置提供凭据的项目可以正常运行，而设置页显示**未登录**。
 - **委派时必须存在 SDK 平台载荷**——省略 optional dependencies 的安装、不受支持的平台以及缺失或损坏的载荷都会在第一次 query 时失败；不会回退到宿主 CLI。
 - **没有人工交互路径**——`AskUserQuestion` 被禁用，权限提示会被拒绝，MCP elicitation 会被拒绝，阻塞对话会以拒绝方式失败而不会挂起。
 - **assistant 载荷仅包含最终文本**——失败运行还可公开独立的安全诊断；推理、中间消息、工具通信、用量、stderr 与工作区差异不会进入父 Session。任务身份与终态结果保存在父日志中。

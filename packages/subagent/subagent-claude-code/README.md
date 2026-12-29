@@ -82,6 +82,8 @@ The completion notice contains the final Claude Code answer, or the stop reason 
 
 An install that omits optional dependencies, uses an unsupported platform, or loses the selected payload leaves the provider dormant and fails the first delegation at the SDK startup boundary with a safe `query-start` / `unknown` failure fact; there is no host-CLI fallback. The original product error stays on the internal cause chain and in the provider's Host log. A cancelled run settles as `aborted`.
 
+While [`ctx.agentAccounts`](../agent-accounts/README.md) is loaded, the provider registers its CLI there under the provider name, and Settings shows on its **Agent accounts** page the CLI's own `auth status --json`, run from the home directory with the provider's `env` over the same scrubbed environment as a run. The status never holds a delegation back. When the SDK query fails to start or a started run fails for a reason other than a turn or budget limit, the provider runs the status command again, and only a signed-out answer changes the failure: the start rejects with `AgentAccountError` `AGENT_ACCOUNT_SIGNED_OUT`, or the run's diagnostic begins with the same message. The original failure's safe facts follow the message. It asks the model to have the user run `claude auth login` in a terminal, and to keep the same `CLAUDE_CONFIG_DIR` when the run environment sets one; the original failure stays its `cause`. A `claude.ai` sign-in whose key source is `/login managed key`, an Anthropic Console account, shows as an API key rather than a subscription; the key source is read on the Host and never leaves it. Only `loggedIn`, the sign-in method, and the subscription plan name leave the status command; the provider never reads `.credentials.json`.
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -104,6 +106,7 @@ This section explains how the provider drives a real Claude Code CLI and where t
 |---|---|
 | [`src/index.ts`](src/index.ts) | Plugin entry: config schema, provider registration |
 | [`src/run.ts`](src/run.ts) | The SDK query lifecycle, result acceptance, and permission handling |
+| [`src/account.ts`](src/account.ts) | The CLI's sign-in status for `ctx.agentAccounts`: executable resolution in the SDK's order and `auth status --json` parsing |
 | [`src/process.ts`](src/process.ts) | Managed-range termination escalation on disposal |
 | [`cordis.patch.yml`](cordis.patch.yml) | The Profile layer that registers the provider and contributes preset delegation tools |
 
@@ -149,7 +152,7 @@ Independent of the parent request cache. Reuse depends only on Claude Code's own
 
 #### What the model sees
 
-Through `dsh-tool-subagent`, the parent model first receives the child's name, then the final Claude Code answer or a failure notice with its stop reason and safe diagnostic. Diagnostics contain only fixed stage, category, and observed protocol or process facts. Product reasoning, intermediate messages, tool activity, stderr, usage, product identifiers, commands, paths, and raw protocol payloads are not copied into the parent Session.
+Through `dsh-tool-subagent`, the parent model first receives the child's name, then the final Claude Code answer or a failure notice with its stop reason and safe diagnostic. Diagnostics contain only fixed stage, category, and observed protocol or process facts, after the [sign-in text](../agent-accounts/README.md#model-experience) when a new status check finds the CLI signed out. Product reasoning, intermediate messages, tool activity, stderr, usage, product identifiers, commands, paths, and raw protocol payloads are not copied into the parent Session.
 
 #### Token effect
 
@@ -169,7 +172,7 @@ These limits define when this provider is a poor fit or needs special operationa
 - **One fresh query and process per run** — there is no continuation, resume, pooling, progress stream, or product-session persistence.
 - **Static instance selection** — Profile rows fix provider names, optional models, and tool bindings; calls cannot choose or change either a provider or model dynamically, and every exposed tool needs a unique `toolName`.
 - **Host settings are intentionally authoritative** — when `model` is omitted, project and user settings choose it; native settings always retain the remaining tools and behavior, and the provider does not provide a filtered or hermetic production mode.
-- **Authentication and account state remain native** — the Bundle supplies the CLI but does not create an account, log in, or rewrite Claude settings; configuration and authentication failures surface with their lifecycle stage and the safe `unknown` fallback rather than a separate public classification.
+- **Authentication and account state remain native** — the Bundle supplies the CLI but does not create an account, log in, or rewrite Claude settings; only a failure while `ctx.agentAccounts` reads the CLI as signed out has its own error, and other configuration and authentication failures surface with their lifecycle stage and the safe `unknown` fallback rather than a separate public classification. The status is read from the home directory, so a project whose settings supply their own credentials can run while Settings shows **Not signed in**.
 - **The SDK platform payload is required at delegation time** — installs that omit optional dependencies, unsupported platforms, and missing or damaged payloads fail at the first query; there is no host-CLI fallback.
 - **No human interaction path** — `AskUserQuestion` is disabled, permission prompts are denied, MCP elicitation is declined, and blocking dialogs fail closed instead of suspending.
 - **Assistant payload is final text only** — failed runs can also expose a separate safe diagnostic; reasoning, intermediate messages, tool traffic, usage, stderr, and workspace diffs remain outside the parent Session. Task identity and terminal results are retained in the parent log.

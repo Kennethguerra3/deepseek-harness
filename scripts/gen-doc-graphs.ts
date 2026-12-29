@@ -240,6 +240,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Holds what each CLI app plugin registers: adds the CLI\'s absolute path to required runtime context, runs the plugin\'s account operations one at a time through bounded commands, and registers the account with `ctx.connectorAccounts` while that registry is loaded.',
   },
   {
+    key: 'agentAccounts',
+    pkg: 'agent-accounts',
+    title: 'Sign-in status of product subagent CLIs',
+    mode: 'service',
+    consumers: ['subagent-claude-code', 'subagent-codex', 'client-ui-settings-agent-accounts'],
+    note: 'Runs the read-only status command of each Claude Code or Codex CLI a product subagent provider registers, serves the result to Settings through one owner-only Remote, and explains a failed run with the sign-in command when a new check reports no sign-in; it never signs a CLI in or out.',
+  },
+  {
     key: 'connectors',
     pkg: 'client-ui-connectors',
     title: 'Custom MCP servers on the Connectors tab',

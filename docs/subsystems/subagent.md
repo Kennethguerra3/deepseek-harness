@@ -402,6 +402,40 @@ type SubagentDescendantListEntry = SubagentListEntry & {
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxagentaccounts--agentaccounts"></a>
+
+### `ctx.agentAccounts` — `AgentAccounts`
+
+Holds the registered agent CLIs, checks their sign-in status, and serves it to Settings.
+
+```ts cordis-catalog
+/**
+ * Register one agent CLI until the returned handle is disposed. The caller wraps the disposal in its own effect.
+ * @param provider - the CLI's id, product name, sign-in guidance, status command, and status parser.
+ * @returns the handle that explains a failed run and withdraws the registration.
+ * @throws `AgentAccountError` with `AGENT_ACCOUNT_DUPLICATE` when another registration holds the id.
+ */
+register(provider: AgentCliAccountProvider): AgentCliAccountHandle
+
+/**
+ * Read every registered CLI. A status newer than `statusTtlMs` answers at once; the others run their status command,
+ * all concurrently, and a check already running or queued for a CLI is joined.
+ * @returns the CLIs in registration order with their status.
+ */
+@Remote async list(): Promise<AgentAccountsView>
+
+/**
+ * Run one CLI's status command again. A check that started before this call does not answer it: while one runs, at
+ * most one more is queued behind it, and every refresh that arrives meanwhile joins the queued one.
+ * @param id - the registered CLI.
+ * @returns the CLI with the new status.
+ * @throws `AgentAccountError` with `AGENT_ACCOUNT_NOT_FOUND` when no CLI is registered as `id`.
+ */
+@Remote async refresh(id: AgentCliId): Promise<AgentAccountEntry>
+```
+
+Source: [`packages/subagent/agent-accounts/src/index.ts`](../../packages/subagent/agent-accounts/src/index.ts)
+
 <a id="ctxsubagentmodelselection--subagentmodelselectionconfig"></a>
 
 ### `ctx.subagentModelSelection` — `SubagentModelSelectionConfig`

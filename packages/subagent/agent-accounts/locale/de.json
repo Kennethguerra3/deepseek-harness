@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Konten der Agenten-CLIs",
+    "description": "Zeigt, ob Claude Code und Codex angemeldet sind, und nennt den Anmeldebefehl, wenn ein Subagenten-Lauf ohne Anmeldung fehlschlägt."
+  }
+}

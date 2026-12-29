@@ -80,6 +80,8 @@ Bundle 将 `tool-subagent-codex` 作为 Host 条目插入。内置 `chat` 预设
 
 省略 optional dependencies、当前平台不受支持或所选载荷缺失的安装会让提供方保持休眠，并在第一次委派时于 `initialize` 阶段以安全 `unknown` 类别和任何已观测进程结果失败；不存在宿主 CLI 回退。原始 wrapper 文本只保留在 Host stderr。被取消的运行以 `aborted` 结算。
 
+加载 [`ctx.agentAccounts`](../agent-accounts/README.zh.md) 时，提供方以提供方名称在其中注册自己的 CLI，设置的**智能体账号**页面显示 `codex login status` 的结果（从主目录、通过同一个包内 wrapper、以提供方的 `env` 叠加在与运行相同的已清除环境之上运行）。该状态从不阻止委派，因此带自有密钥的 `model_provider` 无需 `codex login` 即可工作，即使设置页显示**未登录**。app-server 启动失败或某个 turn 失败且未指明上限、服务错误、内容策略或沙箱原因时，提供方再次运行状态命令，只有 `Not logged in` 才会改变失败：启动以 `AgentAccountError` `AGENT_ACCOUNT_SIGNED_OUT` 拒绝，或运行的诊断以同一消息开头。原来失败的安全事实跟在该消息之后。该消息请模型让用户在终端中运行 `codex login`，并在运行环境设置了 `CODEX_HOME` 时保持相同取值；原来的失败保留为其 `cause`，提供方的 Host 日志会连同其自身的原因一起记录。离开提供方的只有状态行指明的登录方式；提供方从不读取 `auth.json`。
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -103,6 +105,7 @@ Bundle 将 `tool-subagent-codex` 作为 Host 条目插入。内置 `chat` 预设
 | [`src/index.ts`](src/index.ts) | 插件入口：config schema、提供方注册 |
 | [`src/run.ts`](src/run.ts) | 运行生命周期、轮次执行、结果选择与诊断 |
 | [`src/wire.ts`](src/wire.ts) | 最小的 app-server JSON-RPC 协议实现 |
+| [`src/account.ts`](src/account.ts) | 供 `ctx.agentAccounts` 使用的 CLI 登录状态：`login status` 解析 |
 | [`cordis.patch.yml`](cordis.patch.yml) | 注册提供方并添加预设委派工具的 Profile 配置层 |
 
 ### 运行流程
@@ -147,7 +150,7 @@ Codex 子级会在一个全新的临时线程中，以单个轮次接收这些�
 
 #### 模型看到什么
 
-通过 `dsh-tool-subagent`，父模型先收到子任务名称，随后收到所选的 Codex 答案（按 final、partial、未标阶段的优先次序）或带停止原因与安全诊断的失败通知。诊断只包含固定的阶段、类别和已观测的协议或进程事实。产品推理、中间消息、工具活动、stderr、用量、产品标识符、命令、路径与原始协议载荷不会复制到父 Session。
+通过 `dsh-tool-subagent`，父模型先收到子任务名称，随后收到所选的 Codex 答案（按 final、partial、未标阶段的优先次序）或带停止原因与安全诊断的失败通知。诊断只包含固定的阶段、类别和已观测的协议或进程事实；新的状态检查发现 CLI 未登录时，这些事实前面还有[登录文本](../agent-accounts/README.zh.md#model-experience)。产品推理、中间消息、工具活动、stderr、用量、产品标识符、命令、路径与原始协议载荷不会复制到父 Session。
 
 #### Token 影响
 
@@ -166,7 +169,7 @@ Codex 子级会在一个全新的临时线程中，以单个轮次接收这些�
 
 - **每次运行均新建一个进程、一个线程和一个轮次**——不支持续接、恢复、池化、进度流或产品会话持久化。
 - **静态选择实例**——Profile 配置项固定提供方名称、可选模型与工具绑定；调用无法动态选择或修改提供方与模型，而且每个公开工具都需要唯一的 `toolName`。
-- **身份验证与账户状态仍由原生机制管理**——Bundle 会提供 CLI，但不会创建账户、登录、信任项目或改写 Codex 设置；配置与身份验证失败会公开其生命周期阶段与安全的 `unknown` 回退，而不会增加单独的公开分类体系。
+- **身份验证与账户状态仍由原生机制管理**——Bundle 会提供 CLI，但不会创建账户、登录、信任项目或改写 Codex 设置；只有 `ctx.agentAccounts` 读到 CLI 未登录时的失败有自己的错误，其他配置与身份验证失败会公开其生命周期阶段与安全的 `unknown` 回退，而不会增加单独的公开分类体系。
 - **委派时必须存在原生平台载荷**——省略 optional dependencies 的安装、不受支持的平台以及缺失或损坏的载荷都会在第一次运行时失败；不会回退到宿主 CLI。
 - **兼容性由开发证据锁定**——若要从已验证的 0.153.4 协议基线升级，必须重新生成上游 schema 证据，并重新运行握手、答案选择、审批、取消、无密钥真实产品以及带密钥的 DeepSeek 随机数测试。
 - **没有人工审批路径**——已知的无人值守审批请求会被拒绝，未知服务器请求会以默认拒绝方式使运行失败；三种 Profile 模式都不会创建 DSH 交互通道或逐次调用 allow 策略。

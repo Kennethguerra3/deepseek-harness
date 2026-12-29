@@ -80,6 +80,8 @@ The completion notice contains the selected Codex answer, or the stop reason and
 
 An install that omits optional dependencies, uses an unsupported platform, or loses the selected payload leaves the provider dormant and fails the first delegation at `initialize` with a safe `unknown` category and any observed process outcome; there is no host-CLI fallback. Raw wrapper text stays on Host stderr. A cancelled run settles as `aborted`.
 
+While [`ctx.agentAccounts`](../agent-accounts/README.md) is loaded, the provider registers its CLI there under the provider name, and Settings shows on its **Agent accounts** page the result of `codex login status`, run from the home directory through the same package-local wrapper with the provider's `env` over the same scrubbed environment as a run. The status never holds a delegation back, so a `model_provider` with its own key works without `codex login` even while Settings shows **Not signed in**. When the app-server fails to start or a turn fails without naming a limit, a service error, a content policy, or the sandbox, the provider runs the status command again, and only `Not logged in` changes the failure: the start rejects with `AgentAccountError` `AGENT_ACCOUNT_SIGNED_OUT`, or the run's diagnostic begins with the same message. The original failure's safe facts follow the message. It asks the model to have the user run `codex login` in a terminal, and to keep the same `CODEX_HOME` when the run environment sets one; the original failure stays its `cause`, and the provider's Host log records it with its own cause. Only the sign-in method the status line names leaves the provider; it never reads `auth.json`.
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -103,6 +105,7 @@ This section explains how the provider drives a real Codex app-server and where 
 | [`src/index.ts`](src/index.ts) | Plugin entry: config schema, provider registration |
 | [`src/run.ts`](src/run.ts) | The run lifecycle, turn execution, result selection, and diagnostics |
 | [`src/wire.ts`](src/wire.ts) | The minimal app-server JSON-RPC wire implementation |
+| [`src/account.ts`](src/account.ts) | The CLI's sign-in status for `ctx.agentAccounts`: `login status` parsing |
 | [`cordis.patch.yml`](cordis.patch.yml) | The Profile layer that registers the provider and contributes preset delegation tools |
 
 ### Run flow
@@ -147,7 +150,7 @@ Independent of the parent request cache. Reuse depends only on Codex's own provi
 
 #### What the model sees
 
-Through `dsh-tool-subagent`, the parent model first receives the child's name, then the selected Codex answer (final, partial, or unphased, in that order of precedence) or a failure notice with its stop reason and safe diagnostic. Diagnostics contain only fixed stage, category, and observed protocol or process facts. Product reasoning, intermediate messages, tool activity, stderr, usage, product identifiers, commands, paths, and raw protocol payloads are not copied into the parent Session.
+Through `dsh-tool-subagent`, the parent model first receives the child's name, then the selected Codex answer (final, partial, or unphased, in that order of precedence) or a failure notice with its stop reason and safe diagnostic. Diagnostics contain only fixed stage, category, and observed protocol or process facts, after the [sign-in text](../agent-accounts/README.md#model-experience) when a new status check finds the CLI signed out. Product reasoning, intermediate messages, tool activity, stderr, usage, product identifiers, commands, paths, and raw protocol payloads are not copied into the parent Session.
 
 #### Token effect
 
@@ -166,7 +169,7 @@ These limits define when this provider is a poor fit or needs special operationa
 
 - **One fresh process, thread, and turn per run** — there is no continuation, resume, pooling, progress stream, or product-session persistence.
 - **Static instance selection** — Profile rows fix provider names, optional models, and tool bindings; calls cannot choose or change either a provider or model dynamically, and every exposed tool needs a unique `toolName`.
-- **Authentication and account state remain native** — the Bundle supplies the CLI but does not create an account, log in, trust a project, or rewrite Codex settings; configuration and authentication failures surface with their lifecycle stage and the safe `unknown` fallback rather than a separate public taxonomy.
+- **Authentication and account state remain native** — the Bundle supplies the CLI but does not create an account, log in, trust a project, or rewrite Codex settings; only a failure while `ctx.agentAccounts` reads the CLI as signed out has its own error, and other configuration and authentication failures surface with their lifecycle stage and the safe `unknown` fallback rather than a separate public taxonomy.
 - **The native platform payload is required at delegation time** — installs that omit optional dependencies, unsupported platforms, and missing or damaged payloads fail at the first run; there is no host-CLI fallback.
 - **Compatibility is pinned by development evidence** — upgrading from the verified 0.153.4 protocol baseline requires regenerating upstream schema evidence and rerunning handshake, answer-selection, approval, cancellation, keyless real-product, and credentialed DeepSeek nonce tests.
 - **No human approval path** — known unattended approval requests are denied and unknown server requests fail closed; the three Profile modes never create a DSH interaction channel or per-call allow policy.

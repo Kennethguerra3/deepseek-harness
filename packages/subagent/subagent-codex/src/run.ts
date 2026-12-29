@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
+import type { AgentCliAccountHandle } from '@deepseek-ai/dsh-agent-accounts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session'
@@ -117,6 +118,15 @@ class CodexRunFailure extends Error {
 }
 
 /**
+ * Whether a start rejected with a product failure, as opposed to task validation, cancellation, or cleanup.
+ * @param value - the start rejection.
+ * @returns true for a failure of the app-server or its process, which may come from a missing sign-in.
+ */
+export function isCodexRunFailure(value: unknown): value is Error {
+  return value instanceof CodexRunFailure
+}
+
+/**
  * Hide an unpublished Host failure behind fixed safe startup facts.
  * @param cause Original Host failure retained for internal diagnostics.
  * @returns A startup failure whose message contains only fixed safe facts.
@@ -129,11 +139,20 @@ export function codexStartupFailure(cause: unknown): Error {
 }
 
 /**
+ * Fixed package-local Codex command, independent of the host `PATH`.
+ * @param args - fixed native arguments.
+ * @returns Node, the official wrapper, and the arguments.
+ */
+export function codexArgv(args: readonly string[]): string[] {
+  return [process.execPath, CODEX_PACKAGE_BIN, ...args]
+}
+
+/**
  * Fixed package-local app-server command, independent of the host `PATH`.
  * @returns Node, the official wrapper, and the fixed app-server arguments.
  */
 export function codexAppServerArgv(): string[] {
-  return [process.execPath, CODEX_PACKAGE_BIN, 'app-server', '--stdio']
+  return codexArgv(['app-server', '--stdio'])
 }
 
 /** Fully resolved inputs for one Codex app-server run. */
@@ -152,6 +171,8 @@ export interface CodexRunSpec {
   readonly spawn: (spec: SubprocessSpawnSpec) => SubprocessHandle
   /** Diagnostic sink for a post-publication error flattened into a result. */
   readonly onError?: (error: Error, stopReason: SubagentStopReason) => void
+  /** This CLI's `ctx.agentAccounts` registration, which explains a failed run when the CLI reports no sign-in. */
+  readonly account?: Pick<AgentCliAccountHandle, 'explainFailure'>
 }
 
 function thrown(value: unknown): Error {
@@ -411,10 +432,16 @@ export async function startCodexRun(
           : endedBeforeTerminal && processFailureFacts !== undefined
             ? processFailureFacts
             : withProcessOutcome(wire.collectFailure())
-        recordFailureDiagnostic(facts)
-        throw error instanceof CodexRunFailure
+        const recorded = recordFailureDiagnostic(facts)
+        const failure = error instanceof CodexRunFailure
           ? error
           : new CodexRunFailure(facts, thrown(error))
+        if (wire.signInRuledOut()) throw failure
+        // A signed-out CLI fails its turn like any refused request; the account error names the sign-in command first.
+        const signedOut = await spec.account?.explainFailure(failure, recorded, runAbort.signal)
+        if (signedOut === undefined) throw failure
+        diagnostic = signedOut.message
+        throw signedOut
       }
     },
     collectOutput,

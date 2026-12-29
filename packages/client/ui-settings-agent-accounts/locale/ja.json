@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "エージェントのアカウント設定",
+    "description": "Claude Code と Codex の CLI がサインイン済みかどうかと、その方法を設定に表示します。"
+  }
+}

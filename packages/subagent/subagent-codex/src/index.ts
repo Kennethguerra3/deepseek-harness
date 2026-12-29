@@ -2,12 +2,16 @@
  * Profile-named Codex one-shot subagent provider. Every accepted run starts a
  * fresh official package-local Codex wrapper with `app-server --stdio` in the
  * delegating Session's workspace and publishes only after an ephemeral thread exists.
+ * While `ctx.agentAccounts` is loaded, the provider registers its CLI there; a
+ * start or run that fails while the CLI reports no sign-in then names the
+ * sign-in command. Runs never wait for that check.
  *
  * @module @deepseek-ai/dsh-subagent-codex
  */
 
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
+import type { AgentCliAccountHandle } from '@deepseek-ai/dsh-agent-accounts'
 import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
 import {
   assertPositiveFinite,
@@ -22,10 +26,12 @@ import {
   DEFAULT_CODEX_PERMISSION_MODE,
   DEFAULT_DISPOSE_GRACE_MS,
   codexStartupFailure,
+  isCodexRunFailure,
   startCodexRun,
   type CodexPermissionMode,
   type CodexRunSpec,
 } from './run.ts'
+import { CodexAccount } from './account.ts'
 
 export const name = 'subagent-codex'
 export const inject = ['subagents', 'subprocess']
@@ -63,6 +69,8 @@ type ResolvedConfig = Omit<Required<Config>, 'model'> & Pick<Config, 'model'>
 class CodexProvider implements SubagentProvider {
   readonly capabilities: SubagentCapabilities = NO_START_CAPABILITIES
   readonly inheritsParentContext = false
+  /** This CLI's `ctx.agentAccounts` registration while that service is loaded. */
+  account: AgentCliAccountHandle | undefined
 
   constructor(
     readonly name: string,
@@ -70,7 +78,7 @@ class CodexProvider implements SubagentProvider {
     private readonly config: ResolvedConfig,
   ) {}
 
-  start(request: ResolvedSubagentStartRequest) {
+  async start(request: ResolvedSubagentStartRequest) {
     let cwd: string
     try {
       cwd = assertUsableCwd('subagent-codex', 'child cwd', request.cwd)
@@ -82,6 +90,7 @@ class CodexProvider implements SubagentProvider {
       }
       throw codexStartupFailure(error)
     }
+    const account = this.account
     const spec: CodexRunSpec = {
       cwd,
       ...this.config.model === undefined ? {} : { model: this.config.model },
@@ -91,11 +100,22 @@ class CodexProvider implements SubagentProvider {
       spawn: spawnSpec => this.ctx.subprocess.spawn(spawnSpec),
       onError: (error, stopReason) => {
         this.ctx.logger.warn(
-          `subagent-codex "${this.name}": child run failed (${stopReason}): ${error.message}`,
+          `subagent-codex "${this.name}": child run failed (${stopReason}): %o`,
+          error,
         )
       },
+      ...account === undefined ? {} : { account },
     }
-    return startCodexRun(request, spec)
+    // No await precedes the start, so the provider the service checked is the one that launches.
+    try {
+      return await startCodexRun(request, spec)
+    } catch (error: unknown) {
+      // Validation, cancellation, and cleanup failures stand as they are; only a product failure can come from a
+      // missing sign-in.
+      if (!isCodexRunFailure(error)) throw error
+      this.ctx.logger.warn(`subagent-codex "${this.name}": child start failed: %o`, error)
+      throw await account?.explainFailure(error, error.message, request.signal) ?? error
+    }
   }
 }
 
@@ -122,9 +142,18 @@ export function apply(ctx: Context, config: Config): void {
       `subagent-codex: disposeGraceMs must be no greater than ${MAX_TIMER_DELAY_MS}`,
     )
   }
-  ctx.subagents.registerProvider(new CodexProvider(
-    resolved.providerName,
-    ctx,
-    resolved,
-  ))
+  const provider = new CodexProvider(resolved.providerName, ctx, resolved)
+  ctx.subagents.registerProvider(provider)
+  ctx.inject(['agentAccounts'], (scope) => {
+    scope.effect(() => {
+      const handle = scope.agentAccounts.register(new CodexAccount(
+        resolved.providerName, resolved.env, resolved.disposeGraceMs,
+      ))
+      provider.account = handle
+      return () => {
+        provider.account = undefined
+        handle.dispose()
+      }
+    }, `subagent-codex "${resolved.providerName}": agent account`)
+  })
 }

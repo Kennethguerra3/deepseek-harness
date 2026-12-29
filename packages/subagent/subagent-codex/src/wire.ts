@@ -81,6 +81,8 @@ interface ParsedFailureInfo {
   readonly httpStatus?: number | undefined
   readonly maxTokens?: true
   readonly sandboxFailure?: true
+  /** The product named a cause that a missing sign-in cannot produce. */
+  readonly signInRuledOut?: true
 }
 
 function objectFailureInfo(value: JsonObject): ParsedFailureInfo {
@@ -122,15 +124,16 @@ function failureInfo(turn: JsonObject): ParsedFailureInfo {
   if (typeof info === 'string') {
     switch (info) {
       case 'contextWindowExceeded':
-        return { category: 'limit', maxTokens: true }
+        return { category: 'limit', maxTokens: true, signInRuledOut: true }
       case 'sessionBudgetExceeded':
       case 'usageLimitExceeded':
-        return { category: 'limit' }
+        return { category: 'limit', signInRuledOut: true }
       case 'serverOverloaded':
       case 'internalServerError':
-        return { category: 'service' }
+        return { category: 'service', signInRuledOut: true }
       case 'cyberPolicy':
       case 'misalignmentPolicyViolation':
+        return { category: 'access-policy', signInRuledOut: true }
       case 'unauthorized':
         return { category: 'access-policy' }
       case 'badRequest':
@@ -138,7 +141,7 @@ function failureInfo(turn: JsonObject): ParsedFailureInfo {
       case 'other':
         return { category: 'product-error' }
       case 'sandboxError':
-        return { category: 'access-policy', sandboxFailure: true }
+        return { category: 'access-policy', sandboxFailure: true, signInRuledOut: true }
       default:
         return { category: 'unknown' }
     }
@@ -210,6 +213,7 @@ export class CodexAppServerWire {
   private lastUnphasedAnswer: string | undefined
   private diagnostic: string | undefined
   private failure: CodexWireFailureFacts | undefined
+  private failureRulesOutSignIn = false
   private diagnosticOrder = 0
   private observationOrder = 0
   private pendingDiagnostic: {
@@ -346,6 +350,7 @@ export class CodexAppServerWire {
     const status = terminal.status
     if (status !== 'completed') {
       const parsed = failureInfo(terminal)
+      this.failureRulesOutSignIn = parsed.signInRuledOut === true
       this.recordFailure(parsed.httpStatus === undefined
         ? { stage: 'turn', category: parsed.category }
         : {
@@ -415,6 +420,15 @@ export class CodexAppServerWire {
    */
   collectFailure(): CodexWireFailureFacts {
     return this.failure as CodexWireFailureFacts
+  }
+
+  /**
+   * Whether the failed turn named a cause other than a missing sign-in: a limit, the service, a content policy, or the
+   * sandbox. An unauthorized request shares its public category with the last two, so the category alone cannot tell.
+   * @returns false before a turn fails and for every cause a missing sign-in could produce.
+   */
+  signInRuledOut(): boolean {
+    return this.failureRulesOutSignIn
   }
 
   /** Detach JSON-RPC listeners and reject outstanding requests. Idempotent. */

@@ -15,6 +15,7 @@ import {
   type SDKResultMessage,
   type SpawnOptions,
 } from '@anthropic-ai/claude-agent-sdk'
+import type { AgentCliAccountHandle } from '@deepseek-ai/dsh-agent-accounts'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session'
@@ -124,6 +125,15 @@ function sdkFailureCategory(
 }
 
 /**
+ * Whether a start rejected with a product failure, as opposed to task validation or cancellation.
+ * @param value - the start rejection.
+ * @returns true for a failure of the SDK or the CLI process, which may come from a missing sign-in.
+ */
+export function isClaudeCodeFailure(value: unknown): value is Error {
+  return value instanceof ClaudeCodeFailure
+}
+
+/**
  * Hide an unpublished product startup failure behind fixed safe facts.
  * @param cause - original host-side failure retained only on the Error cause chain.
  * @returns a rejection safe to expose through the subagent start boundary.
@@ -162,6 +172,8 @@ export interface ClaudeCodeRunSpec {
   readonly spawn: (spec: SubprocessSpawnSpec) => SubprocessHandle
   /** Host diagnostic sink for a product failure kept outside model-visible text. */
   readonly onError?: (error: Error, stopReason: SubagentStopReason) => void
+  /** This CLI's `ctx.agentAccounts` registration, which explains a failed run when the CLI reports no sign-in. */
+  readonly account?: Pick<AgentCliAccountHandle, 'explainFailure'>
 }
 
 function thrown(value: unknown): Error {
@@ -416,11 +428,12 @@ export async function startClaudeCodeRun(
   const capturePermissionDiagnostic = (value: string): void => {
     diagnostic = value
   }
-  const prependFailureDiagnostic = (facts: ClaudeCodeFailureFacts): void => {
+  const prependFailureDiagnostic = (facts: ClaudeCodeFailureFacts): string => {
     const failure = failureDiagnostic(facts)
     diagnostic = diagnostic === undefined
       ? failure
       : `${failure}\n${diagnostic}`
+    return diagnostic
   }
   const captureChild = (
     captured: SubprocessHandle,
@@ -553,11 +566,18 @@ export async function startClaudeCodeRun(
             outcome: processOutcome,
           }
         }
-        prependFailureDiagnostic(facts)
+        const recorded = prependFailureDiagnostic(facts)
         // Keep the SDK category and cause; the diagnostic adds later process facts.
-        throw error instanceof ClaudeCodeFailure
+        const failure = error instanceof ClaudeCodeFailure
           ? error
           : new ClaudeCodeFailure(facts, thrown(error))
+        // A run that reached its own turn or budget limit was signed in.
+        if (facts.category === 'limit') throw failure
+        // A signed-out CLI fails here with a generic result; the account error names the sign-in command first.
+        const signedOut = await spec.account?.explainFailure(failure, recorded, controller.signal)
+        if (signedOut === undefined) throw failure
+        diagnostic = signedOut.message
+        throw signedOut
       }
     },
     collectOutput: () => [],

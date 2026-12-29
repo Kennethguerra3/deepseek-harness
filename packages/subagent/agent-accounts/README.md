@@ -1,0 +1,179 @@
+---
+description: "Host Service `ctx.agentAccounts`: product subagent providers register the Claude Code or Codex CLI they launch, the Service reads each CLI's sign-in status by running its official status command, Settings shows the result, and a provider explains a failed run with the sign-in command when its CLI reports no sign-in."
+kind: "package-reference"
+---
+
+# @deepseek-ai/dsh-agent-accounts
+
+English | [中文](README.zh.md)
+
+## Summary
+
+The Claude Code and Codex subagent providers run vendor CLIs that keep their own sign-in. Each provider registers its CLI with `ctx.agentAccounts`, which runs the CLI's read-only status command (`claude auth status --json` or `codex login status`) and keeps only whether it is signed in, the method, and the plan name. Settings shows one card per CLI. Runs never wait for a check: when a run fails and a new check reports no sign-in, the provider reports `AGENT_ACCOUNT_SIGNED_OUT` with the sign-in command. The Service never signs a CLI in or out, and never reads a credential file.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Further Exploration](#further-exploration)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## Use this package
+
+A product subagent provider injects `agentAccounts` optionally and registers its CLI once; the registration lasts until the provider unloads or disposes the returned handle.
+
+### When to choose it
+
+Register from a subagent provider whose CLI signs the user in and keeps the credentials, so dsh can only ask the CLI whether it is signed in. The [Claude Code](../subagent-claude-code/README.md) and [Codex](../subagent-codex/README.md) providers do. A CLI app plugin that also runs account operations, such as a sign-in flow started from the page, uses [`@deepseek-ai/dsh-cli-account`](../../connector/cli-account/README.md) instead.
+
+### Minimal configuration
+
+The [base bundle](../../bundle/base/cordis.patch.yml) loads the Service in every profile built on it, beside the `subprocess` service it injects:
+
+```yaml
+- id: agent-accounts
+  name: '@deepseek-ai/dsh-agent-accounts'
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `statusTtlMs` | `60000` | How long a status answers Settings' `list()` before the command runs again; `0` runs it for every read. `refresh(id)` and a failed run always run it again |
+| `statusTimeoutMs` | `15000` | Deadline in milliseconds for one status command, including the exit of its process range; a command that has not finished by then is stopped and reports `unknown` |
+
+The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-agent-accounts) is the exhaustive source for every accepted field. A value below its minimum or above 2147483647 fails at load.
+
+### Register a CLI
+
+The provider registers inside an optional `ctx.inject`, so it also loads in a composition without the Service:
+
+```ts
+import type { Context } from '@deepseek-ai/cordis'
+import type { AgentCliAccountHandle } from '@deepseek-ai/dsh-agent-accounts'
+
+export function apply(ctx: Context): void {
+  let account: AgentCliAccountHandle | undefined
+  ctx.inject(['agentAccounts'], (scope) => {
+    scope.effect(() => {
+      const handle = scope.agentAccounts.register(new VendorAccount())
+      account = handle
+      return () => {
+        account = undefined
+        handle.dispose()
+      }
+    }, 'vendor: agent account')
+  })
+  // After the product fails to start or fails a run:
+  // throw await account?.explainFailure(error, error.message, request.signal) ?? error
+}
+```
+
+The registered object implements `AgentCliAccountProvider`, whose `id` is an `AgentCliId`:
+
+- `id` is the subagent provider name and must be unique; a second registration under one `id` throws `AGENT_ACCOUNT_DUPLICATE`.
+- `product` and `loginCommand` are what Settings shows, such as `Claude Code` and `claude auth login`. The Host never runs `loginCommand`.
+- `configDirVariable` names the variable that moves the CLI's configuration folder, where its sign-in lives (`CLAUDE_CONFIG_DIR` or `CODEX_HOME`). `customConfigDir` says whether the provider's run environment sets it. Settings receives the name and the boolean, never the folder, and asks the user to sign in from a terminal where the variable has the same value.
+- `statusCommand()` returns the fixed argv, the provider's own environment entries, and the termination grace. The Service layers the entries over the subprocess service's credential-scrubbed parent environment exactly as for the provider's runs, so the status describes the sign-in a run would use. It returns `undefined` when the CLI is not installed for this platform.
+- `readStatus(output)` classifies the finished command into `signed-in` (with an optional `method` and `plan`), `signed-out`, or `unknown`, and builds the result only from fields it recognizes.
+
+`handle.explainFailure(cause, detail, signal)` is for a run that has already failed. It waits for a status check that starts after the call, never a cached status or a check already running, and resolves an `AgentAccountError` with `AGENT_ACCOUNT_SIGNED_OUT`, `cause` as its cause, and a message naming the product and `loginCommand` and ending with `detail` only when that check reports `signed-out`. It resolves `undefined` for `signed-in` or `unknown`, after `dispose()`, or when `signal` aborts first; the provider then keeps its original failure. A provider calls it only for failures of the product itself, not for invalid input, cancellation, or a failure whose category already rules out a missing sign-in, such as a turn limit. `detail` reaches the model, so it holds only text that is safe there. A run that succeeds never causes a check, so a status that misreads a working setup cannot block a run.
+
+### Status checks
+
+A check runs the command with `stdin` ignored, the user's home directory as its working directory, and both output streams collected up to 64 KiB each. The status therefore describes the sign-in seen from the home directory with the provider's environment, and it can differ from a project that brings its own credentials. A Claude Code project with `env.ANTHROPIC_API_KEY`, `apiKeyHelper`, or Bedrock in its `.claude/settings*.json`, or a Codex `model_provider` with its own key and no `codex login`, runs normally while its card shows **Not signed in**.
+
+Each CLI runs at most one check and queues at most one more. `list()` joins either of them, or answers with a status newer than `statusTtlMs`. `refresh(id)` and `explainFailure` need a check that starts after their call, so they join the queued one or queue one behind the running check. A check reports `unknown` and logs one warning, with the CLI's id and the reason (`spawn`, `timeout`, `cancelled`, `signal`, or `too-large`), when the command cannot start, does not finish before `statusTimeoutMs`, ends by a signal, or prints more than 64 KiB; it also reports `unknown` when `statusCommand()` returns `undefined` or a provider method throws. The command's output never reaches a log, the Remote, or an error message.
+
+### The `agentAccounts` Remote
+
+`list()` returns an `AgentAccountsView`, every registered CLI with its status in registration order, and `refresh(id)` runs one CLI's command again and returns its `AgentAccountEntry`. Both are owner-only. A browser signed in by QR code, pairing, or token link is an owner, so it reads the statuses and can refresh them; a [liveshare](../../experimental/liveshare/README.md) viewer is refused. [`@deepseek-ai/dsh-client-ui-settings-agent-accounts`](../../client/ui-settings-agent-accounts/README.md) renders them in Settings.
+
+-----
+
+<a id="understand-the-implementation"></a>
+## Understand the implementation
+
+<details>
+<summary>Implementation internals — click to expand</summary>
+
+The Service owns each registration's cached status, the one check running for it, and the one check queued behind it; the provider owns the command and the meaning of its output. Every finished check replaces the cached status, and a queued check starts when the running one settles. `dispose` removes the registration, and the Service's lifetime signal aborts every running check when it unloads. Unloading completes only after every check has settled and every process range has exited, including ranges that outlived their deadline; a check requested after that starts no process. A check spawns through `ctx.subprocess` with a `deadline` from `@deepseek-ai/dsh-timeout`, waits for `done`, terminates the process range, and waits for its exit within the same deadline before it reads the collected output; a range still alive at the deadline reports `timeout` while its termination continues. `explainFailure` stops waiting when its caller's signal aborts, while the check it joined still finishes and updates the cache. Cache freshness compares `Date.now()` with the time the check started; no timer runs between reads.
+
+| File | Role |
+|---|---|
+| [`src/index.ts`](src/index.ts) | The `ctx.agentAccounts` Service, its config, `register`, the running and queued checks, and the `list` and `refresh` Remote methods |
+| [`src/status-command.ts`](src/status-command.ts) | One bounded status command run through the subprocess service |
+| [`src/error.ts`](src/error.ts) | `AgentAccountError` and its codes |
+| [`src/types.ts`](src/types.ts) | The provider, status, entry, view, and handle types shared with Settings |
+
+</details>
+
+-----
+
+<a id="further-exploration"></a>
+## Further Exploration
+
+- [Subagent packages](../README.md) — the group this package and the product providers belong to.
+- [Claude Code subagent](../subagent-claude-code/README.md) and [Codex subagent](../subagent-codex/README.md) — the providers that register their CLI.
+- [Agent accounts settings](../../client/ui-settings-agent-accounts/README.md) — the Settings page over the `agentAccounts` Remote.
+- [Subprocess](../../subprocess/subprocess/README.md) — the runtime that spawns each status command and scrubs its parent environment.
+- [CLI accounts](../../connector/cli-account/README.md) — the Service for CLI app plugins that run account operations from the Plugins page.
+
+-----
+
+<a id="model-experience"></a>
+## Model Experience
+
+### Signed-out failure
+
+#### What the model sees
+
+When a Claude Code or Codex run fails and the check that follows reports its CLI signed out, the provider reports the text below. A failure while the product starts reaches the model as the delegation tool's error result, in place of the start failure. A failure inside a started run reaches it in the completion notice: the run's diagnostic starts with the text, and the provider's own failure facts follow. In both, the original failure's safe text comes after the sign-in text, because the failure may have another cause. `<product>`, `<login command>`, and `<variable>` come from the registration, such as `Claude Code`, `claude auth login`, and `CLAUDE_CONFIG_DIR`; the sentence about the variable appears only when the provider's run environment sets that variable. The text leaves the sign-in to the user, because it opens an interactive browser flow. The Service adds nothing else to a model request.
+
+##### Tool error result
+
+```markdown
+Error: <product> is not signed in. Ask the user to sign in with `<login command>` in a terminal; do not run it yourself. Subagent runs have `<variable>` set, so the sign-in must use the same value.
+<startup failure>
+```
+
+##### Completion notice diagnostic
+
+```markdown
+<product> is not signed in. Ask the user to sign in with `<login command>` in a terminal; do not run it yourself.
+<provider failure facts>
+```
+
+#### Token effect
+
+About 30 tokens, or about 45 with the variable sentence, before the failure text, in one tool result or completion notice of a failed run. A run that succeeds adds nothing.
+
+#### KV Cache effect
+
+None; the text belongs to one tool result or completion notice appended to the parent's history, as the failure it explains does.
+
+## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- The status is read from the home directory, so a project whose own settings supply the credentials can show **Not signed in** while its runs work. If such a run fails for another reason while the home directory is signed out, the failure is still reported as signed out; the original failure stays the error's `cause` and its safe text follows the sign-in text. A provider skips the check when its product names an unrelated cause: a limit for Claude Code, and a limit, a service error, a content policy, or the sandbox for Codex.
+- A failed run waits for one status check, up to `statusTimeoutMs`, or about twice that when it queues behind a running check, before its failure is reported.
+- `claude auth status` writes `.claude.json` and a `backups/` directory in the Claude Code configuration directory, as any run of the CLI does; the Service does not prevent it.
+- `codex login status` prints one line whose wording changes between Codex versions; a line the provider does not recognize reports `unknown`, and a failed run then keeps its original failure.
+- A sign-in method other than the two classified ones, such as a cloud provider for Claude Code, shows as signed in without a method.
+- The Claude Code executable is resolved in the Agent SDK's order: on Linux, musl before glibc when Node reports no glibc runtime and glibc first otherwise, so an install with both variants reports the one a run starts.
+- The Service cannot sign a CLI in or out; Settings only shows the command to run in a terminal.
+- The base bundle loads the Service whether or not a product subagent provider is installed, and Settings then shows an empty page.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+None.
+
+</details>

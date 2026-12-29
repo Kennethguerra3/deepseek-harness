@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "智能体账号设置",
+    "description": "在设置中显示 Claude Code 和 Codex CLI 是否已登录，以及登录方式。"
+  }
+}

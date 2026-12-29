@@ -584,6 +584,9 @@
     - id: ui-settings-subagent
       name: '@deepseek-ai/dsh-client-ui-settings-subagent'
 
+    - id: ui-settings-agent-accounts
+      name: '@deepseek-ai/dsh-client-ui-settings-agent-accounts'
+
     - id: ui-settings-web-search
       name: '@deepseek-ai/dsh-client-ui-settings-web-search'
 

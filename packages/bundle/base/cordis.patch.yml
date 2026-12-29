@@ -269,6 +269,11 @@
     - id: cli-account
       name: '@deepseek-ai/dsh-cli-account'
 
+    # Product subagent providers (Claude Code, Codex) register their CLI's
+    # sign-in status with this Service, which adds nothing until one registers.
+    - id: agent-accounts
+      name: '@deepseek-ai/dsh-agent-accounts'
+
     # Every shipped CLI mode starts with the same file-effect boundary.
     # The environment remains an explicit deployment override; otherwise fresh
     # sessions pin workspace-write + ask through the permission service below.

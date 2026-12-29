@@ -1,13 +1,17 @@
 /**
  * Profile-named Claude Code one-shot subagent provider. Every accepted run
  * invokes the official Agent SDK in the delegating Session's workspace and
- * places the SDK-spawned real CLI under the shared subprocess owner.
+ * places the SDK-spawned real CLI under the shared subprocess owner. While
+ * `ctx.agentAccounts` is loaded, the provider registers its CLI there; a start
+ * or run that fails while the CLI reports no sign-in then names the sign-in
+ * command. Runs never wait for that check.
  *
  * @module @deepseek-ai/dsh-subagent-claude-code
  */
 
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
+import type { AgentCliAccountHandle } from '@deepseek-ai/dsh-agent-accounts'
 import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
 import {
   assertPositiveFinite,
@@ -22,10 +26,12 @@ import {
   DEFAULT_CLAUDE_CODE_PERMISSION_MODE,
   DEFAULT_DISPOSE_GRACE_MS,
   claudeCodeStartupFailure,
+  isClaudeCodeFailure,
   startClaudeCodeRun,
   type ClaudeCodePermissionMode,
   type ClaudeCodeRunSpec,
 } from './run.ts'
+import { ClaudeCodeAccount, claudeCodeExecutable } from './account.ts'
 
 export const name = 'subagent-claude-code'
 export const inject = ['subagents', 'subprocess']
@@ -73,6 +79,8 @@ type ResolvedConfig = Omit<Required<Config>, 'model'> & Pick<Config, 'model'>
 class ClaudeCodeProvider implements SubagentProvider {
   readonly capabilities: SubagentCapabilities = NO_START_CAPABILITIES
   readonly inheritsParentContext = false
+  /** This CLI's `ctx.agentAccounts` registration while that service is loaded. */
+  account: AgentCliAccountHandle | undefined
 
   constructor(
     readonly name: string,
@@ -97,6 +105,7 @@ class ClaudeCodeProvider implements SubagentProvider {
       )
       throw failure
     }
+    const account = this.account
     const spec: ClaudeCodeRunSpec = {
       cwd,
       ...this.config.model === undefined ? {} : { model: this.config.model },
@@ -110,8 +119,16 @@ class ClaudeCodeProvider implements SubagentProvider {
           error,
         )
       },
+      ...account === undefined ? {} : { account },
     }
-    return startClaudeCodeRun(request, spec)
+    // No await precedes the start, so the provider the service checked is the one that launches.
+    try {
+      return await startClaudeCodeRun(request, spec)
+    } catch (error: unknown) {
+      // Validation and cancellation stand as they are; only a product failure can come from a missing sign-in.
+      if (account === undefined || !isClaudeCodeFailure(error)) throw error
+      throw await account.explainFailure(error, error.message, request.signal) ?? error
+    }
   }
 }
 
@@ -138,10 +155,19 @@ export function apply(ctx: Context, config: Config): void {
       `subagent-claude-code: disposeGraceMs must be no greater than ${MAX_TIMER_DELAY_MS}`,
     )
   }
-  ctx.subagents.registerProvider(new ClaudeCodeProvider(
-    resolved.providerName,
-    ctx,
-    resolved,
-  ))
+  const provider = new ClaudeCodeProvider(resolved.providerName, ctx, resolved)
+  ctx.subagents.registerProvider(provider)
+  ctx.inject(['agentAccounts'], (scope) => {
+    scope.effect(() => {
+      const handle = scope.agentAccounts.register(new ClaudeCodeAccount(
+        resolved.providerName, resolved.env, resolved.disposeGraceMs, claudeCodeExecutable,
+      ))
+      provider.account = handle
+      return () => {
+        provider.account = undefined
+        handle.dispose()
+      }
+    }, `subagent-claude-code "${resolved.providerName}": agent account`)
+  })
 }
 /* jscpd:ignore-end */

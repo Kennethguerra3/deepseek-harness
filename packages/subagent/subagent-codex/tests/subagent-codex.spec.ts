@@ -5,11 +5,13 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { fileURLToPath } from 'node:url'
+import { format } from 'node:util'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import { parseEntryYaml } from '@deepseek-ai/cordis-plugin-include'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import AgentAccounts, { AgentAccountError } from '@deepseek-ai/dsh-agent-accounts'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import SubagentRuntime from '@deepseek-ai/dsh-subagent'
 import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
@@ -21,6 +23,7 @@ import type {
   SubprocessSpawnSpec,
 } from '@deepseek-ai/dsh-subprocess'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
+import { ScriptedStatusProcess } from '../../agent-accounts/tests/scripted-subprocess.ts'
 import * as codex from '../src/index.ts'
 import {
   CODEX_PERMISSION_MODES,
@@ -2186,8 +2189,8 @@ describe('run lifecycle and quiescence', () => {
     const child = fakeChild()
     const spawn = vi.spyOn(ctx.subprocess, 'spawn').mockReturnValue(child.handle)
     const warnings: string[] = []
-    ctx.logger.warn = ((message: unknown) => {
-      warnings.push(String(message))
+    ctx.logger.warn = ((message: unknown, ...args: unknown[]) => {
+      warnings.push(format(message, ...args))
     }) as typeof ctx.logger.warn
     await ctx.plugin(codex, {
       providerName: 'codex-diagnostic',
@@ -2246,9 +2249,10 @@ describe('run lifecycle and quiescence', () => {
     }))
     expect(warnings).toEqual([
       expect.stringContaining(
-        `subagent-codex "codex-diagnostic": child run failed (error): subagent-codex: ${expectedFailureDiagnostic('turn', 'product-error')}`,
+        'subagent-codex "codex-diagnostic": child run failed (error): ',
       ),
     ])
+    expect(warnings[0]).toContain(`subagent-codex: ${expectedFailureDiagnostic('turn', 'product-error')}`)
     expect(warnings.join('\n')).not.toContain('SECRET_TOKEN')
     expect(warnings.join('\n')).not.toContain('/private/secret.txt')
     await run.dispose()
@@ -2335,5 +2339,111 @@ describe('disposeCodexChild', () => {
     expect(String(disposalError)).not.toContain('SECRET_TOKEN')
     child.settle()
     await disposal
+  })
+})
+
+describe('a failed run explained through ctx.agentAccounts', () => {
+  const SIGNED_OUT_MESSAGE = 'Codex is not signed in. Ask the user to sign in with `codex login` in a terminal; '
+    + 'do not run it yourself.'
+  const UNAUTHORIZED = expectedFailureDiagnostic('turn', 'access-policy')
+
+  function failTurn(child: FakeChild): void {
+    child.peer.send(turnCompleted('failed', 'turn-1', 'thread-1', { codexErrorInfo: 'unauthorized' }))
+  }
+
+  it('leads the diagnostic with the sign-in command and reports the account error with the failure as its cause', async () => {
+    const signedOut = new AgentAccountError(`${SIGNED_OUT_MESSAGE}\n${UNAUTHORIZED}`, 'AGENT_ACCOUNT_SIGNED_OUT')
+    const explainFailure = vi.fn(async (_cause: unknown, _detail: string, _signal: AbortSignal) => signedOut)
+    const errors: Error[] = []
+    const { child, run, turnStart } = await publishRun(fakeChild(), undefined, {
+      account: { explainFailure },
+      onError: (error) => { errors.push(error) },
+    })
+    child.peer.respond(turnStart, { turn: { id: 'turn-1' } })
+    failTurn(child)
+    await expect(run.result).resolves.toEqual({
+      output: [], diagnostic: `${SIGNED_OUT_MESSAGE}\n${UNAUTHORIZED}`, stopReason: 'error',
+    })
+    expect(errors).toEqual([signedOut])
+    expect(explainFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'CodexRunFailure', message: `subagent-codex: ${UNAUTHORIZED}` }),
+      UNAUTHORIZED,
+      expect.any(AbortSignal),
+    )
+    await run.dispose()
+  })
+
+  it('keeps the original failure when the CLI is not signed out', async () => {
+    const { child, run, turnStart } = await publishRun(fakeChild(), undefined, {
+      account: { explainFailure: async () => undefined },
+    })
+    child.peer.respond(turnStart, { turn: { id: 'turn-1' } })
+    failTurn(child)
+    await expect(run.result).resolves.toEqual({ output: [], diagnostic: UNAUTHORIZED, stopReason: 'error' })
+    await run.dispose()
+  })
+
+  it('asks for no explanation when the product names a cause other than the sign-in', async () => {
+    for (const codexErrorInfo of [
+      'usageLimitExceeded', 'serverOverloaded', 'cyberPolicy', 'sandboxError',
+    ]) {
+      const explainFailure = vi.fn(async () => undefined)
+      const { child, run, turnStart } = await publishRun(fakeChild(), undefined, { account: { explainFailure } })
+      child.peer.respond(turnStart, { turn: { id: 'turn-1' } })
+      child.peer.send(turnCompleted('failed', 'turn-1', 'thread-1', { codexErrorInfo }))
+      await expect(run.result).resolves.toMatchObject({ stopReason: 'error' })
+      expect(explainFailure).not.toHaveBeenCalled()
+      await run.dispose()
+    }
+  })
+
+  it('runs a provider turn without waiting for a status check, and explains a failed one afterwards', async () => {
+    vi.stubEnv('CODEX_HOME', undefined)
+    const ctx = new Context()
+    onTestFinished(async () => {
+      vi.unstubAllEnvs()
+      await ctx.fiber.dispose()
+    })
+    await ctx.plugin(PersistedSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
+    await mountWorkingDirectoryFixture(ctx)
+    await ctx.plugin(SubagentRuntime)
+    await ctx.plugin(LocalSubprocessRuntime)
+    await ctx.plugin(AgentAccounts, {})
+    const children = [fakeChild(), fakeChild()]
+    const appServers = [...children]
+    const statusChecks: SubprocessSpawnSpec[] = []
+    vi.spyOn(ctx.subprocess, 'spawn').mockImplementation((spec) => {
+      if (!spec.argv.includes('login')) return appServers.shift()!.handle
+      statusChecks.push(spec)
+      const status = new ScriptedStatusProcess(spec)
+      queueMicrotask(() => { status.reply({ stderr: 'Not logged in\n', exitCode: 1 }) })
+      return status
+    })
+    await ctx.plugin(codex, { providerName: 'codex-accounts' })
+    const provider = ctx.subagents.getProvider('codex-accounts')!
+    const startTurn = async (child: FakeChild) => {
+      const starting = provider.start!({ ...request(), cwd: process.cwd() })
+      child.peer.respond(await child.peer.nextMethod('initialize'), { userAgent: 'codex-cli 0.153.4' })
+      await child.peer.nextMethod('initialized')
+      child.peer.respond(await child.peer.nextMethod('thread/start'), { thread: { id: 'thread-1', ephemeral: true } })
+      const run = await starting
+      child.peer.respond(await child.peer.nextMethod('turn/start'), { turn: { id: 'turn-1' } })
+      return run
+    }
+
+    const completed = await startTurn(children[0]!)
+    children[0]!.peer.send(agentMessage('answer', 'final_answer'), turnCompleted('completed'))
+    await expect(completed.result).resolves.toEqual({ output: [{ type: 'text', text: 'answer' }], stopReason: 'completed' })
+    await completed.dispose()
+    expect(statusChecks).toHaveLength(0)
+
+    const failed = await startTurn(children[1]!)
+    failTurn(children[1]!)
+    await expect(failed.result).resolves.toEqual({
+      output: [], diagnostic: `${SIGNED_OUT_MESSAGE}\n${UNAUTHORIZED}`, stopReason: 'error',
+    })
+    await failed.dispose()
+    expect(statusChecks.map(spec => spec.argv.slice(-2))).toEqual([['login', 'status']])
   })
 })

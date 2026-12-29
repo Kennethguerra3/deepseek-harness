@@ -120,6 +120,33 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'agentAccounts',
+    summary: 'Holds the registered agent CLIs, checks their sign-in status, and serves it to Settings.',
+    description: 'Holds the registered agent CLIs, checks their sign-in status, and serves it to Settings.',
+    methods: [
+      {
+        signature: 'register(provider: AgentCliAccountProvider): AgentCliAccountHandle',
+        description: 'Register one agent CLI until the returned handle is disposed. The caller wraps the disposal in its own effect.',
+        parameters: [{ name: 'provider', description: 'the CLI\'s id, product name, sign-in guidance, status command, and status parser.' }],
+        returns: 'the handle that explains a failed run and withdraws the registration.',
+        throws: ['`AgentAccountError` with `AGENT_ACCOUNT_DUPLICATE` when another registration holds the id.'],
+      },
+      {
+        signature: '@Remote async list(): Promise<AgentAccountsView>',
+        description: 'Read every registered CLI. A status newer than `statusTtlMs` answers at once; the others run their status command, all concurrently, and a check already running or queued for a CLI is joined.',
+        parameters: [],
+        returns: 'the CLIs in registration order with their status.',
+      },
+      {
+        signature: '@Remote async refresh(id: AgentCliId): Promise<AgentAccountEntry>',
+        description: 'Run one CLI\'s status command again. A check that started before this call does not answer it: while one runs, at most one more is queued behind it, and every refresh that arrives meanwhile joins the queued one.',
+        parameters: [{ name: 'id', description: 'the registered CLI.' }],
+        returns: 'the CLI with the new status.',
+        throws: ['`AgentAccountError` with `AGENT_ACCOUNT_NOT_FOUND` when no CLI is registered as `id`.'],
+      },
+    ],
+  },
+  {
     key: 'agentDefaultModel',
     summary: 'Owns the default model selection independently of any Host or transport.',
     description: 'Owns the default model selection independently of any Host or transport. Each operation reads the owning Config references.',
@@ -7951,8 +7978,52 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface Agent {\n    readonly id: SessionId;\n}',
   },
   {
+    name: 'AgentAccountEntry',
+    declaration: 'export interface AgentAccountEntry {\n    readonly id: AgentCliId;\n    readonly product: string;\n    readonly loginCommand: string;\n    readonly configDirVariable: string;\n    readonly customConfigDir: boolean;\n    readonly status: AgentAccountStatus;\n}',
+  },
+  {
+    name: 'AgentAccountError',
+    declaration: 'export class AgentAccountError extends HarnessError {\n    override readonly code: AgentAccountErrorCode;\n    constructor(message: string, code: AgentAccountErrorCode, options?: ErrorOptions);\n}',
+  },
+  {
+    name: 'AgentAccountErrorCode',
+    declaration: 'export type AgentAccountErrorCode = typeof AGENT_ACCOUNT_ERROR_CODES[number];',
+  },
+  {
+    name: 'AgentAccountMethod',
+    declaration: 'export type AgentAccountMethod = \'subscription\' | \'api-key\';',
+  },
+  {
+    name: 'AgentAccountStatus',
+    declaration: 'export type AgentAccountStatus = {\n    readonly state: \'signed-in\';\n    readonly method?: AgentAccountMethod;\n    readonly plan?: string;\n} | {\n    readonly state: \'signed-out\';\n} | {\n    readonly state: \'unknown\';\n};',
+  },
+  {
+    name: 'AgentAccountsView',
+    declaration: 'export interface AgentAccountsView {\n    readonly accounts: readonly AgentAccountEntry[];\n}',
+  },
+  {
     name: 'AgentCancelCause',
     declaration: 'export type AgentCancelCause = {\n    readonly kind: \'user\';\n} | {\n    readonly kind: \'parent\';\n} | {\n    readonly kind: \'hook\';\n    readonly reason: string;\n} | {\n    readonly kind: \'disposed\';\n};',
+  },
+  {
+    name: 'AgentCliAccountHandle',
+    declaration: 'export interface AgentCliAccountHandle {\n    explainFailure(cause: unknown, detail: string, signal: AbortSignal): Promise<AgentAccountError | undefined>;\n    dispose(): void;\n}',
+  },
+  {
+    name: 'AgentCliAccountProvider',
+    declaration: 'export interface AgentCliAccountProvider {\n    readonly id: AgentCliId;\n    readonly product: string;\n    readonly loginCommand: string;\n    readonly configDirVariable: string;\n    readonly customConfigDir: boolean;\n    statusCommand(): AgentCliStatusCommand | undefined;\n    readStatus(output: AgentCliStatusOutput): AgentAccountStatus;\n}',
+  },
+  {
+    name: 'AgentCliId',
+    declaration: 'export type AgentCliId = Branded<\'AgentCliId\'>;',
+  },
+  {
+    name: 'AgentCliStatusCommand',
+    declaration: 'export interface AgentCliStatusCommand {\n    readonly argv: readonly string[];\n    readonly env: Readonly<Record<string, string>>;\n    readonly graceMs: number;\n}',
+  },
+  {
+    name: 'AgentCliStatusOutput',
+    declaration: 'export interface AgentCliStatusOutput {\n    readonly stdout: string;\n    readonly stderr: string;\n    readonly exitCode: number | null;\n}',
   },
   {
     name: 'AgentFactory',

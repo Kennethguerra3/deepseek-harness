@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Cuentas de CLI de agente",
+    "description": "Muestra si Claude Code y Codex tienen la sesión iniciada e indica el comando para iniciarla cuando una ejecución de subagente falla sin sesión."
+  }
+}

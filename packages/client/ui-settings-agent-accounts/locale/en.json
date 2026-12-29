@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Agent accounts settings",
+    "description": "Shows in Settings whether the Claude Code and Codex CLIs are signed in, and how."
+  }
+}
