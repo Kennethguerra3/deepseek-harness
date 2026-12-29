@@ -25,7 +25,9 @@ Harness 循环仍然掌管对话：适配器向 CLI 声明 Harness 的工具，�
 <a id="use-this-package"></a>
 ## 使用此包
 
-本包是一个可选 bundle。在 **插件** 中开启 **Claude Code（订阅）**，然后在模型选择器中选择它的某个模型。先在终端用 `claude auth login` 登录一次；CLI 把会话保存在它自己的存储中，随包安装的 CLI 与单独安装的 `claude` 共用该会话。
+本包是一个可选 bundle。在 **设置 → 模型** 的 **Claude Code（订阅）** 卡片上用开关开启它，或在 **插件** 中开启，然后在模型选择器中选择它的某个模型。先在运行 dsh 的计算机上的终端中用 `claude auth login` 登录一次；CLI 把会话保存在它自己的存储中，随包安装的 CLI 与单独安装的 `claude` 共用该会话。
+
+加载 [`ctx.agentAccounts`](../../subagent/agent-accounts/README.zh.md) 时，本路由以 `llm-claude-code` 在其中注册自己的 CLI，因此该卡片和**智能体账号**页面会显示 CLI 是否已登录、使用的是订阅及其套餐还是 API key，未登录时还显示登录命令。检查以请求所用的可执行文件和环境运行 `auth status --json`，并带上 `--setting-sources=`，即让请求不读取用户和项目设置的选项，因此本路由移除的变量（例如 `CLAUDE_CODE_USE_BEDROCK`）以及 `~/.claude/settings.json` 中的 `apiKeyHelper` 或 `env` 条目都不会改变其报告。只有请求会接受的登录才显示为订阅：第一方后端上的套餐，且没有使用 API key。Claude Code 子智能体提供方单独注册自己的 CLI，因此两者都不会显示对方的登录。
 
 模型选择器列出 CLI 为已登录账号报告的模型，例如 `default`、`sonnet` 和 `haiku`，以及每个模型接受的推理强度。该列表从 CLI 读取，不发起模型请求，并保留 `modelsMaxAgeMs`。列表未列出的模型 id 原样传给 CLI。
 

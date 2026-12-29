@@ -1,13 +1,25 @@
 /**
- * Credential-free sign-in status of the agent CLIs that product subagent providers launch, the registration a provider
- * gives `ctx.agentAccounts`, and what Settings receives about each CLI.
+ * Credential-free sign-in status of the agent CLIs that plugins launch, the registration a plugin gives
+ * `ctx.agentAccounts`, and what Settings receives about each CLI.
  */
 
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { AgentAccountError } from './error.ts'
 
-/** Identifies one registered agent CLI: the name of the subagent provider that launches it. */
+/**
+ * Identifies one registered agent CLI: the name of the plugin instance that launches it, such as a subagent provider
+ * name or `llm-claude-code` for the Claude Code model route.
+ */
 export type AgentCliId = Branded<'AgentCliId'>
+
+/**
+ * The id the Claude Code model route registers its CLI under. The Host registration and the client that looks the entry
+ * up both declare their constant with this type, so neither can drift from the other.
+ */
+export type ClaudeCodeRouteAccountId = 'llm-claude-code'
+
+/** The Claude Code sign-in command, which a client also shows while no Claude Code CLI is registered. */
+export type ClaudeCodeLoginCommand = 'claude auth login'
 
 /** How a signed-in CLI authenticates its requests. */
 export type AgentAccountMethod =
@@ -38,8 +50,9 @@ export interface AgentCliStatusCommand {
   /**
    * The provider's explicit environment entries, which the subprocess service layers over its credential-scrubbed
    * parent environment exactly as for the provider's runs, so the status describes the sign-in a run would use.
+   * `undefined` removes a parent entry that the provider's runs do not inherit.
    */
-  readonly env: Readonly<Record<string, string>>
+  readonly env: Readonly<Record<string, string | undefined>>
   /** Positive termination grace in milliseconds for the command's process range. */
   readonly graceMs: number
 }
@@ -55,11 +68,11 @@ export interface AgentCliStatusOutput {
 }
 
 /**
- * One agent CLI a subagent provider registers with `ctx.agentAccounts`. The registry reads the fields while the
- * registration lasts and calls the two methods only while it runs a status check.
+ * One agent CLI a plugin registers with `ctx.agentAccounts`. The registry reads the fields while the registration
+ * lasts and calls the two methods only while it runs a status check.
  */
 export interface AgentCliAccountProvider {
-  /** The subagent provider name; unique among registered CLIs. */
+  /** The plugin instance name; unique among registered CLIs. */
   readonly id: AgentCliId
   /** The product name Settings shows, such as `Claude Code`. */
   readonly product: string
@@ -80,7 +93,7 @@ export interface AgentCliAccountProvider {
   statusCommand(): AgentCliStatusCommand | undefined
   /**
    * Classify one finished status command; the registry calls it once per check, after the process has exited. A throw
-   * is a provider defect: the check reports `unknown` and logs the error message, so the message must not quote output.
+   * is a provider defect: the check reports `unknown` and logs only the error's `code`.
    * @param output - the command's complete output and exit code.
    * @returns a new status object built only from recognized fields of the output.
    */

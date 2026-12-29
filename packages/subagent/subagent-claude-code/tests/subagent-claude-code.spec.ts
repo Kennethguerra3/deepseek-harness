@@ -468,6 +468,9 @@ describe('task admission and package contracts', () => {
     })).rejects.toThrow(
       `disposeGraceMs must be no greater than ${MAX_TIMER_DELAY_MS}`,
     )
+    await expect(ctx.plugin(claudeCode, { providerName: 'llm-claude-code' }))
+      .rejects.toThrow('providerName must not be "llm-claude-code"')
+    expect(ctx.subagents.getProvider('llm-claude-code')).toBeUndefined()
     await ctx.fiber.dispose()
   })
 

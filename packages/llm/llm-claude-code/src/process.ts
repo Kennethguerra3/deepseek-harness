@@ -9,9 +9,9 @@
 import { EventEmitter } from 'node:events'
 import type { Readable, Writable } from 'node:stream'
 import type { SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk'
-import { scrubbedParentEnv } from '@deepseek-ai/dsh-subprocess'
 import type { SubprocessHandle, SubprocessOutcome, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import { LlmError } from '@deepseek-ai/dsh-llm'
+import { overlayEntries } from './environment.ts'
 
 /** Starts one managed process; `ctx.subprocess.spawn` in the plugin, a fake in tests. */
 export type SpawnManagedProcess = (spec: SubprocessSpawnSpec) => SubprocessHandle
@@ -22,10 +22,8 @@ function thrown(value: unknown): Error {
 }
 
 /**
- * Translate one Agent SDK spawn request to the shared process owner. The subprocess service layers `env` over its
- * own scrubbed copy of the parent environment, so every parent name the SDK's environment leaves out is sent as a
- * removal. The removals come first: on Windows the service applies entries in order and ignores letter case, so a
- * removal after the SDK's value for the same name in another letter case would delete that value.
+ * Translate one Agent SDK spawn request to the shared process owner. The SDK's environment is complete, so parent
+ * names it leaves out are removed, see {@link overlayEntries}.
  * @param options - command, arguments, directory, environment, and forwarded signal from the SDK.
  * @param graceMs - grace between termination tiers.
  * @returns the fully explicit subprocess request.
@@ -34,18 +32,13 @@ export function spawnSpec(options: SpawnOptions, graceMs: number): SubprocessSpa
   if (options.cwd === undefined || options.cwd.length === 0) {
     throw new LlmError('The Agent SDK asked for a Claude Code process without a working directory', 'TRANSPORT')
   }
-  const env: NodeJS.ProcessEnv = {}
-  for (const name of Object.keys(scrubbedParentEnv())) {
-    if (!(name in options.env)) env[name] = undefined
-  }
-  Object.assign(env, options.env)
   return {
     argv: [options.command, ...options.args],
     cwd: options.cwd,
     stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' },
     graceMs,
     signal: options.signal,
-    env,
+    env: overlayEntries(options.env),
   }
 }
 

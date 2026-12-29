@@ -25,7 +25,9 @@ The harness loop keeps the conversation: the adapter declares the harness tools 
 <a id="use-this-package"></a>
 ## Use this package
 
-The package is an optional bundle. Turn on **Claude Code (subscription)** in **Plugins**, then choose one of its models in the model picker. Sign in once, in a terminal, with `claude auth login`; the CLI keeps the session in its own storage, and the bundled CLI and a separately installed `claude` share it.
+The package is an optional bundle. Turn it on with the switch on the **Claude Code (subscription)** card in **Settings → Models**, or in **Plugins**, then choose one of its models in the model picker. Sign in once, in a terminal on the computer where dsh runs, with `claude auth login`; the CLI keeps the session in its own storage, and the bundled CLI and a separately installed `claude` share it.
+
+While [`ctx.agentAccounts`](../../subagent/agent-accounts/README.md) is loaded, the route registers its CLI there under `llm-claude-code`, so the card and the **Agent accounts** page show whether the CLI is signed in, with a subscription and its plan or with an API key, and the sign-in command while it is not. The check runs `auth status --json` with the executable and environment of a request, and with `--setting-sources=`, the option that keeps a request from reading user and project settings, so neither a variable the route removes, such as `CLAUDE_CODE_USE_BEDROCK`, nor an `apiKeyHelper` or `env` entry in `~/.claude/settings.json` changes what it reports. It shows a subscription only for a sign-in that requests accept: a plan on the first-party backend with no API key in use. A Claude Code subagent provider registers its own CLI separately, so neither shows the other's sign-in.
 
 The model picker lists what the CLI reports for the signed-in account, such as `default`, `sonnet`, and `haiku`, with the reasoning efforts each model accepts. The list is read from the CLI without a model request and is kept for `modelsMaxAgeMs`. A model id the list does not name is passed to the CLI unchanged.
 

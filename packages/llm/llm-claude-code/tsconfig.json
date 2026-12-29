@@ -22,6 +22,9 @@
       "path": "../../subprocess/subprocess"
     },
     {
+      "path": "../../subagent/agent-accounts"
+    },
+    {
       "path": "../../util/timeout"
     },
     {

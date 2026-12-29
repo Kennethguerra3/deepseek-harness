@@ -12,6 +12,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { AgentCliAccountHandle } from '@deepseek-ai/dsh-agent-accounts'
+import { CLAUDE_CODE_ROUTE_ACCOUNT_ID, ClaudeCodeAccount, claudeCodeExecutable } from '@deepseek-ai/dsh-agent-accounts/claude-code'
 import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
 import {
   assertPositiveFinite,
@@ -31,7 +32,6 @@ import {
   type ClaudeCodePermissionMode,
   type ClaudeCodeRunSpec,
 } from './run.ts'
-import { ClaudeCodeAccount, claudeCodeExecutable } from './account.ts'
 
 export const name = 'subagent-claude-code'
 export const inject = ['subagents', 'subprocess']
@@ -42,7 +42,10 @@ const DEFAULT_PROVIDER_NAME = 'claude-code'
  * overlapping deployment-owned fields without adding a shared config owner. */
 /** Deployment-owned model, permission, environment, and process-release settings. */
 export interface Config {
-  /** Provider name on `ctx.subagents` (default `claude-code`). */
+  /**
+   * Provider name on `ctx.subagents` (default `claude-code`). `llm-claude-code` is rejected: the Claude Code model
+   * route shows its sign-in in Settings under that id.
+   */
   providerName?: string
   /** Native Claude model fixed for this instance; omitted to inherit Claude settings. */
   model?: string
@@ -155,12 +158,17 @@ export function apply(ctx: Context, config: Config): void {
       `subagent-claude-code: disposeGraceMs must be no greater than ${MAX_TIMER_DELAY_MS}`,
     )
   }
+  if (resolved.providerName === CLAUDE_CODE_ROUTE_ACCOUNT_ID) {
+    throw /* plain-error: plugin configuration is rejected at composition, where no request failure owner exists. */ new Error(
+      `subagent-claude-code: providerName must not be "${CLAUDE_CODE_ROUTE_ACCOUNT_ID}", the id the Claude Code model route registers its sign-in under`,
+    )
+  }
   const provider = new ClaudeCodeProvider(resolved.providerName, ctx, resolved)
   ctx.subagents.registerProvider(provider)
   ctx.inject(['agentAccounts'], (scope) => {
     scope.effect(() => {
       const handle = scope.agentAccounts.register(new ClaudeCodeAccount(
-        resolved.providerName, resolved.env, resolved.disposeGraceMs, claudeCodeExecutable,
+        resolved.providerName, () => resolved.env, resolved.disposeGraceMs, () => claudeCodeExecutable(import.meta.url),
       ))
       provider.account = handle
       return () => {

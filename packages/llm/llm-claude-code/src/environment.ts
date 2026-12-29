@@ -64,3 +64,16 @@ export function childEnvironment(configured: Readonly<Record<string, string>>, m
     ...FORCED_ENV,
   }
 }
+
+/**
+ * Turn a complete child environment into the entries `ctx.subprocess` needs to reproduce it. The service layers its
+ * entries over its own scrubbed copy of the parent environment, so every parent name the complete environment leaves
+ * out is sent as a removal. The removals come first: on Windows the service applies entries in order and ignores letter
+ * case, so a removal after a value for the same name in another letter case would delete that value.
+ * @param complete - every variable the child process should see.
+ * @returns the removals, then the complete environment.
+ */
+export function overlayEntries(complete: Readonly<NodeJS.ProcessEnv>): NodeJS.ProcessEnv {
+  const removed = Object.keys(scrubbedParentEnv()).filter(name => !(name in complete))
+  return { ...Object.fromEntries(removed.map(name => [name, undefined])), ...complete }
+}

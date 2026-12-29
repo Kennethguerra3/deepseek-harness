@@ -1,14 +1,18 @@
 /** The mounted plugin serves a request through `LlmRuntime` and leaves no process or directory behind when disposed. */
 import { existsSync, rmSync } from 'node:fs'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
+import AgentAccounts from '@deepseek-ai/dsh-agent-accounts'
+import { ClaudeCodeAccount, claudeCodeExecutable } from '@deepseek-ai/dsh-agent-accounts/claude-code'
 import LlmRuntime from '@deepseek-ai/dsh-llm'
 import type { StreamChunk } from '@deepseek-ai/dsh-llm'
-import SubprocessRuntime from '@deepseek-ai/dsh-subprocess'
+import SubprocessRuntime, { scrubbedParentEnv } from '@deepseek-ai/dsh-subprocess'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import { PROVIDER } from '../src/adapter.ts'
+import { childEnvironment, overlayEntries } from '../src/environment.ts'
 import type { ClaudeCodeSdk } from '../src/query.ts'
 import * as Plugin from '../src/index.ts'
+import { ScriptedSubprocess } from '../../../subagent/agent-accounts/tests/scripted-subprocess.ts'
 import { collect, fakeSdk, fakeSpawner, textReply } from './fakes.ts'
 import type { FakeChild, Script, SpawnerBehavior } from './fakes.ts'
 
@@ -130,5 +134,133 @@ describe('Claude Code plugin', () => {
     const { ctx } = await mounted([{}])
     expect(() => { Plugin.apply(ctx, { contextWindow: -1 }) }).toThrow('llm-claude-code: contextWindow must be a positive integer, got -1')
     expect(() => { Plugin.apply(ctx, { env: { ANTHROPIC_BASE_URL: 'https://proxy.example' } }) }).toThrow('env must not set ANTHROPIC_BASE_URL')
+  })
+})
+
+describe('Claude Code plugin and ctx.agentAccounts', () => {
+  /** The id `ClaudeCodeRouteCard` looks the route's sign-in up by. */
+  const ACCOUNT = 'llm-claude-code'
+  const SUBSCRIPTION = JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max', email: 'person@example.com' })
+
+  /** A context whose status commands answer `reply`, with the account registry and the route over `config`. */
+  async function accounts(config: Plugin.Config = {}) {
+    vi.stubEnv('CLAUDE_CONFIG_DIR', undefined)
+    onTestFinished(() => { vi.unstubAllEnvs() })
+    const ctx = new Context()
+    contexts.push(ctx)
+    await ctx.plugin(LlmRuntime)
+    await ctx.plugin(ScriptedSubprocess)
+    const subprocess = ctx.get('subprocess') as ScriptedSubprocess
+    subprocess.respond = (process) => { process.reply({ stdout: SUBSCRIPTION }) }
+    await ctx.plugin(AgentAccounts, {})
+    const fiber = ctx.plugin(Plugin, Plugin.Config(config))
+    await fiber
+    return { ctx, fiber, subprocess }
+  }
+
+  it('registers the CLI it runs under an id of its own until the plugin unloads', async () => {
+    const { ctx, fiber, subprocess } = await accounts({ env: { CLAUDE_CONFIG_DIR: '/work' } })
+    expect(await ctx.agentAccounts.list()).toEqual({
+      accounts: [{
+        id: ACCOUNT, product: 'Claude Code', loginCommand: 'claude auth login', configDirVariable: 'CLAUDE_CONFIG_DIR',
+        customConfigDir: true, status: { state: 'signed-in', method: 'subscription', plan: 'max' },
+      }],
+    })
+    expect(subprocess.processes[0]!.spec.argv).toEqual([claudeCodeExecutable(import.meta.url), '--setting-sources=', 'auth', 'status', '--json'])
+    expect(subprocess.processes[0]!.spec.env).toMatchObject({ CLAUDE_CONFIG_DIR: '/work' })
+    await fiber.dispose()
+    expect(await ctx.agentAccounts.list()).toEqual({ accounts: [] })
+  })
+
+  it('checks the sign-in in the environment of a request, without the backend the parent process selects', async () => {
+    vi.stubEnv('CLAUDE_CODE_USE_BEDROCK', '1')
+    vi.stubEnv('ANTHROPIC_PROFILE', 'work')
+    const { ctx, subprocess } = await accounts({ env: { EXTRA: 'configured' } })
+    // As the CLI answers with no sign-in of its own: the Bedrock variable alone reports a third-party sign-in.
+    subprocess.respond = (process) => {
+      const env: NodeJS.ProcessEnv = { ...scrubbedParentEnv(), ...process.spec.env }
+      const bedrock = env['CLAUDE_CODE_USE_BEDROCK'] !== undefined
+      process.reply({ stdout: JSON.stringify({ loggedIn: bedrock, authMethod: bedrock ? 'third_party' : 'none' }) })
+    }
+    expect((await ctx.agentAccounts.list()).accounts[0]!.status).toEqual({ state: 'signed-out' })
+    const { env } = subprocess.processes[0]!.spec
+    expect(env).toHaveProperty('CLAUDE_CODE_USE_BEDROCK', undefined)
+    expect(env).toHaveProperty('ANTHROPIC_PROFILE', undefined)
+    expect(env).toEqual(overlayEntries(childEnvironment({ EXTRA: 'configured' })))
+  })
+
+  it('checks the executable the route is configured to run', async () => {
+    const { ctx, subprocess } = await accounts({ executable: '/opt/claude/bin/claude' })
+    await ctx.agentAccounts.list()
+    expect(subprocess.processes[0]!.spec.argv).toEqual(['/opt/claude/bin/claude', '--setting-sources=', 'auth', 'status', '--json'])
+  })
+
+  describe('beside a Claude Code subagent provider under its default name', () => {
+    /** Answer as the CLI would for the sign-in each environment reaches. */
+    function bySignIn(subprocess: ScriptedSubprocess): void {
+      subprocess.respond = (process) => {
+        const env = process.spec.env ?? {}
+        if (env['ANTHROPIC_API_KEY'] !== undefined) process.reply({ stdout: JSON.stringify({ loggedIn: true, authMethod: 'api_key' }) })
+        else if (env['CLAUDE_CONFIG_DIR'] === '/work') process.reply({ stdout: SUBSCRIPTION })
+        else process.reply({ stdout: JSON.stringify({ loggedIn: false, authMethod: 'none' }) })
+      }
+    }
+
+    /** The registry with the route and the account a subagent provider registers for `env`, in the given order. */
+    async function both(env: Record<string, string>, first: 'route' | 'subagent') {
+      vi.stubEnv('CLAUDE_CONFIG_DIR', undefined)
+      onTestFinished(() => { vi.unstubAllEnvs() })
+      const ctx = new Context()
+      contexts.push(ctx)
+      await ctx.plugin(LlmRuntime)
+      await ctx.plugin(ScriptedSubprocess)
+      bySignIn(ctx.get('subprocess') as ScriptedSubprocess)
+      await ctx.plugin(AgentAccounts, {})
+      const warned = vi.spyOn(ctx.logger, 'warn')
+      const register = () => ctx.agentAccounts.register(new ClaudeCodeAccount(PROVIDER, () => env, 50, () => '/sdk/claude'))
+      if (first === 'route') await ctx.plugin(Plugin, Plugin.Config({}))
+      const subagent = register()
+      if (first === 'subagent') await ctx.plugin(Plugin, Plugin.Config({}))
+      const statuses = async () => Object.fromEntries((await ctx.agentAccounts.list()).accounts.map(entry => [entry.id, entry.status]))
+      return { subagent, statuses, warned }
+    }
+
+    const SUBSCRIBED = { state: 'signed-in', method: 'subscription', plan: 'max' }
+
+    it.each(['route', 'subagent'] as const)('shows each sign-in when the subagent has an API key and the %s registers first', async (first) => {
+      const { subagent, statuses, warned } = await both({ ANTHROPIC_API_KEY: 'key' }, first)
+      expect(await statuses()).toEqual({ [ACCOUNT]: { state: 'signed-out' }, [PROVIDER]: { state: 'signed-in', method: 'api-key' } })
+      // The subagent's key works, so its failed run is not blamed on the route's missing sign-in.
+      await expect(subagent.explainFailure(new Error('rate limit'), 'rate limit', new AbortController().signal)).resolves.toBeUndefined()
+      expect(warned).not.toHaveBeenCalled()
+    })
+
+    it.each(['route', 'subagent'] as const)('shows each sign-in when the subagent moves its folder and the %s registers first', async (first) => {
+      const { subagent, statuses, warned } = await both({ CLAUDE_CONFIG_DIR: '/work' }, first)
+      expect(await statuses()).toEqual({ [ACCOUNT]: { state: 'signed-out' }, [PROVIDER]: SUBSCRIBED })
+      subagent.dispose()
+      expect(await statuses()).toEqual({ [ACCOUNT]: { state: 'signed-out' } })
+      expect(warned).not.toHaveBeenCalled()
+    })
+  })
+
+  it('surfaces a registration failure and keeps the route', async () => {
+    class BrokenAccounts extends AgentAccounts {
+      override register(): never {
+        throw new Error('registry broken')
+      }
+    }
+    const ctx = new Context()
+    contexts.push(ctx)
+    await ctx.plugin(LlmRuntime)
+    await ctx.plugin(ScriptedSubprocess)
+    await ctx.plugin(BrokenAccounts, {})
+    const logged: unknown[][] = []
+    onTestFinished(ctx.logger.exporter({ levels: { default: 1 }, export: ({ args }) => { logged.push(args) } }))
+    const warned = vi.spyOn(ctx.logger, 'warn')
+    await ctx.plugin(Plugin, Plugin.Config({}))
+    expect(ctx.llm.listProviders()).toEqual([{ id: PROVIDER, name: 'Claude Code (subscription)' }])
+    await vi.waitFor(() => { expect(logged.flat()).toContainEqual(expect.objectContaining({ message: 'registry broken' })) })
+    expect(warned).not.toHaveBeenCalled()
   })
 })

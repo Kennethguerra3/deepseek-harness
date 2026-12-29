@@ -37,6 +37,24 @@ export function paysWithApiKey(source: string | undefined): boolean {
   return source !== undefined && source !== NO_API_KEY
 }
 
+/** What Claude Code reports about who pays for its requests, in a discovery or in its status command. */
+export interface PayingAccount {
+  readonly subscriptionType?: string | undefined
+  readonly apiKeySource?: string | undefined
+  readonly apiProvider?: string | undefined
+}
+
+/**
+ * Whether a Claude subscription pays for requests, the only sign-in this route accepts.
+ * @param account - the reported plan, API key source, and backend.
+ * @returns true for a named plan on Anthropic's own backend with no API key in use.
+ */
+export function paidBySubscription(account: PayingAccount): boolean {
+  const { subscriptionType, apiKeySource, apiProvider } = account
+  return subscriptionType !== undefined && subscriptionType.length > 0
+    && !paysWithApiKey(apiKeySource) && apiProvider === 'firstParty'
+}
+
 /**
  * Classify the error Claude Code attached to an assistant message.
  * @param error - Claude Code's error class; a CLI set by `executable` can report one the installed SDK does not name.

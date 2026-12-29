@@ -4,7 +4,7 @@ import { LlmAdapter, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type {
   GenerateOptions, LlmModelInfo, LlmProviderInfo, LlmReasoningEffortInfo, LlmResolvedModelInfo, StreamChunk,
 } from '@deepseek-ai/dsh-llm'
-import { paysWithApiKey, signInRequired, subscriptionRequired } from './failure.ts'
+import { paidBySubscription, signInRequired, subscriptionRequired } from './failure.ts'
 import { discover, EFFORT_LEVELS, orAborted, streamTurn } from './query.ts'
 import type { ClaudeCodeDiscovery, ClaudeCodeRuntime } from './query.ts'
 
@@ -43,9 +43,7 @@ function accountProblem({ account }: ClaudeCodeDiscovery): AccountProblem | unde
   const reportsNothing = account.email === undefined && account.subscriptionType === undefined
     && account.tokenSource === undefined && account.apiKeySource === undefined
   if (reportsNothing) return 'signed-out'
-  const subscribed = account.subscriptionType !== undefined && account.subscriptionType.length > 0
-  if (paysWithApiKey(account.apiKeySource) || !subscribed || account.apiProvider !== 'firstParty') return 'not-subscription'
-  return undefined
+  return paidBySubscription(account) ? undefined : 'not-subscription'
 }
 
 function accountFailure(problem: AccountProblem): LlmError {

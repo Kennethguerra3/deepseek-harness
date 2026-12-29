@@ -39,7 +39,7 @@ kind: "package-bundle"
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `providerName` | `claude-code` | `ctx.subagents` 上的非空注册名称；每个已挂载实例都需要唯一值 |
+| `providerName` | `claude-code` | `ctx.subagents` 上的非空注册名称；每个已挂载实例都需要唯一值；`llm-claude-code` 会被拒绝，因为 Claude Code 模型路由以它注册自己的登录状态 |
 | `model` | Claude 原生设置 | 为本提供方实例的每次运行固定的可选非空模型名称；省略时不发送 SDK 覆盖 |
 | `env` | `{}` | 叠加在已清理凭据的父环境之上的显式 SDK/CLI 环境 |
 | `permissionMode` | `dontAsk` | 为本提供方实例的每次运行固定的原生非交互权限策略 |
@@ -82,7 +82,7 @@ Bundle 将 `tool-subagent-claude-code` 作为 Host 条目插入。内置 `chat` 
 
 省略 optional dependencies、当前平台不受支持或所选载荷缺失的安装会让提供方保持休眠，并在第一次委派时于 SDK 启动边界报告安全的 `query-start` / `unknown` 失败事实；不存在宿主 CLI 回退。原始产品错误只保留在内部 cause 链与提供方 Host 日志中。被取消的运行以 `aborted` 结算。
 
-加载 [`ctx.agentAccounts`](../agent-accounts/README.zh.md) 时，提供方以提供方名称在其中注册自己的 CLI，设置的**智能体账号**页面显示 CLI 自带的 `auth status --json`（从主目录运行，以提供方的 `env` 叠加在与运行相同的已清除环境之上）。该状态从不阻止委派。SDK query 启动失败或已开始的运行因轮次或预算上限以外的原因失败时，提供方再次运行状态命令，只有未登录的结果才会改变失败：启动以 `AgentAccountError` `AGENT_ACCOUNT_SIGNED_OUT` 拒绝，或运行的诊断以同一消息开头。原来失败的安全事实跟在该消息之后。该消息请模型让用户在终端中运行 `claude auth login`，并在运行环境设置了 `CLAUDE_CONFIG_DIR` 时保持相同取值；原来的失败保留为其 `cause`。密钥来源为 `/login managed key`（Anthropic Console 账号）的 `claude.ai` 登录显示为 API 密钥而非订阅；密钥来源只在 Host 中读取，从不离开 Host。离开状态命令的只有 `loggedIn`、登录方式和订阅套餐名；提供方从不读取 `.credentials.json`。
+加载 [`ctx.agentAccounts`](../agent-accounts/README.zh.md) 时，提供方以提供方名称在其中注册自己的 CLI（使用 [`@deepseek-ai/dsh-agent-accounts/claude-code`](../agent-accounts/src/claude-code.ts) 中与 Claude Code 模型路由共用的账号），设置的**智能体账号**页面显示 CLI 自带的 `auth status --json`（从主目录运行，以提供方的 `env` 叠加在与运行相同的已清除环境之上）。该状态从不阻止委派。SDK query 启动失败或已开始的运行因轮次或预算上限以外的原因失败时，提供方再次运行状态命令，只有未登录的结果才会改变失败：启动以 `AgentAccountError` `AGENT_ACCOUNT_SIGNED_OUT` 拒绝，或运行的诊断以同一消息开头。原来失败的安全事实跟在该消息之后。该消息请模型让用户在终端中运行 `claude auth login`，并在运行环境设置了 `CLAUDE_CONFIG_DIR` 时保持相同取值；原来的失败保留为其 `cause`。密钥来源为 `/login managed key`（Anthropic Console 账号）的 `claude.ai` 登录显示为 API 密钥而非订阅；密钥来源只在 Host 中读取，从不离开 Host。离开状态命令的只有 `loggedIn`、登录方式和订阅套餐名；提供方从不读取 `.credentials.json`。
 
 -----
 
@@ -106,7 +106,6 @@ Bundle 将 `tool-subagent-claude-code` 作为 Host 条目插入。内置 `chat` 
 |---|---|
 | [`src/index.ts`](src/index.ts) | 插件入口：配置 schema、提供方注册 |
 | [`src/run.ts`](src/run.ts) | SDK query 生命周期、结果接受与权限处理 |
-| [`src/account.ts`](src/account.ts) | 供 `ctx.agentAccounts` 使用的 CLI 登录状态：按 SDK 顺序解析可执行文件与 `auth status --json` 解析 |
 | [`src/process.ts`](src/process.ts) | dispose（资源释放）时的 managed-range 逐级终止 |
 | [`cordis.patch.yml`](cordis.patch.yml) | 注册提供方并添加预设委派工具的 Profile 配置层 |
 

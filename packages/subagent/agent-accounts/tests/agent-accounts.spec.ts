@@ -141,7 +141,7 @@ describe('AgentAccounts', () => {
     expect((await accounts.refresh(ID)).status.state).toBe('signed-in')
   })
 
-  it('refuses to refresh or register an unknown or duplicate id', async () => {
+  it('refuses to refresh an unknown id, or to register an id that is held, even for the same CLI', async () => {
     const { accounts } = await registry()
     await expect(accounts.refresh(brandString<AgentCliId>('missing'))).rejects.toMatchObject({
       name: 'AgentAccountError', code: 'AGENT_ACCOUNT_NOT_FOUND',
@@ -149,6 +149,28 @@ describe('AgentAccounts', () => {
     accounts.register(provider().value)
     expect(() => accounts.register(provider().value)).toThrow(AgentAccountError)
     expect(() => accounts.register(provider().value)).toThrow(expect.objectContaining({ code: 'AGENT_ACCOUNT_DUPLICATE' }))
+  })
+
+  it('checks and explains two registrations of one CLI apart, each with its own command', async () => {
+    const { accounts, subprocess } = await registry()
+    const other = brandString<AgentCliId>('other')
+    const command = (home: string) => () => ({ argv: ['/opt/fixture/bin/fixture'], env: { FIXTURE_HOME: home }, graceMs: 50 })
+    subprocess.respond = (process) => { process.reply({ stdout: process.spec.env?.['FIXTURE_HOME'] === '/in' ? 'in' : 'out' }) }
+    const signedIn = accounts.register(provider(ID, { statusCommand: command('/in') }).value)
+    const signedOut = accounts.register(provider(other, { statusCommand: command('/out') }).value)
+    expect((await accounts.list()).accounts.map(entry => [entry.id, entry.status.state])).toEqual([[ID, 'signed-in'], [other, 'signed-out']])
+    await expect(signedIn.explainFailure(new Error('run failed'), DETAIL, never())).resolves.toBeUndefined()
+    await expect(signedOut.explainFailure(new Error('run failed'), DETAIL, never())).resolves.toBeInstanceOf(AgentAccountError)
+    signedIn.dispose()
+    expect((await accounts.list()).accounts.map(entry => [entry.id, entry.status.state])).toEqual([[other, 'signed-out']])
+  })
+
+  it('passes the removal of a parent environment entry to the status command', async () => {
+    const { accounts, subprocess } = await registry()
+    const statusCommand = () => ({ argv: ['/opt/fixture/bin/fixture'], env: { FIXTURE_BACKEND: undefined }, graceMs: 50 })
+    accounts.register(provider(ID, { statusCommand }).value)
+    await accounts.list()
+    expect(subprocess.processes[0]!.spec.env).toHaveProperty('FIXTURE_BACKEND', undefined)
   })
 
   it('lists CLIs in registration order and withdraws a disposed one', async () => {
@@ -263,30 +285,31 @@ describe('AgentAccounts', () => {
       )
       missing.dispose()
 
-      const statusCommand = (): never => { throw new Error('provider defect') }
+      const missingModule = Object.assign(new Error('Cannot find module /home/person/sdk'), { code: 'MODULE_NOT_FOUND' })
+      const statusCommand = (): never => { throw missingModule }
       const handle = accounts.register(provider(ID, { statusCommand }).value)
       expect(status(await accounts.list())).toEqual({ state: 'unknown' })
-      expect(warn).toHaveBeenLastCalledWith('agentAccounts: %s status check failed: %s', ID, 'provider defect')
+      expect(warn).toHaveBeenLastCalledWith('agentAccounts: %s status check failed: %s', ID, 'check (MODULE_NOT_FOUND)')
       expect(subprocess.processes).toHaveLength(0)
       handle.dispose()
 
-      const readStatus = (): never => { throw new Error('parser defect') }
+      const readStatus = (): never => { throw new Error('unexpected person@example.com') }
       accounts.register(provider(ID, { readStatus }).value)
       expect(status(await accounts.list())).toEqual({ state: 'unknown' })
-      expect(warn).toHaveBeenLastCalledWith('agentAccounts: %s status check failed: %s', ID, 'parser defect')
+      expect(warn).toHaveBeenLastCalledWith('agentAccounts: %s status check failed: %s', ID, 'check (no error code)')
     })
 
     it('when the spawn is refused or rejected', async () => {
       const { accounts, warn, subprocess } = await failing()
       accounts.register(provider().value)
-      subprocess.refuse = new Error('spawn EACCES')
+      subprocess.refuse = Object.assign(new Error('spawn /home/person/fixture EACCES'), { code: 'EACCES' })
       expect(status(await accounts.list())).toEqual({ state: 'unknown' })
-      expect(warn).toHaveBeenLastCalledWith('agentAccounts: %s status check failed: %s', ID, 'spawn (spawn EACCES)')
+      expect(warn).toHaveBeenLastCalledWith('agentAccounts: %s status check failed: %s', ID, 'spawn (EACCES)')
 
       subprocess.refuse = undefined
-      subprocess.respond = (process) => { process.reject(new Error('spawn ENOENT')) }
+      subprocess.respond = (process) => { process.reject(Object.assign(new Error('spawn /home/person/fixture ENOENT'), { code: 'ENOENT' })) }
       expect(status(await accounts.list())).toEqual({ state: 'unknown' })
-      expect(warn).toHaveBeenLastCalledWith('agentAccounts: %s status check failed: %s', ID, 'spawn (spawn ENOENT)')
+      expect(warn).toHaveBeenLastCalledWith('agentAccounts: %s status check failed: %s', ID, 'spawn (ENOENT)')
     })
 
     it('when the command ends by a signal or exceeds the output bound', async () => {
@@ -323,9 +346,10 @@ describe('AgentAccounts', () => {
       expect(status(await accounts.list())).toEqual({ state: 'unknown' })
       expect(warn).toHaveBeenLastCalledWith('agentAccounts: %s status check failed: %s', ID, 'timeout')
       expect(cli.readStatus).not.toHaveBeenCalled()
-      subprocess.processes[0]!.lose(new Error('range lost'))
+      // A rejection that is no object has no code either.
+      subprocess.processes[0]!.lose('range of /home/person/fixture lost')
       await vi.waitFor(() => {
-        expect(warn).toHaveBeenLastCalledWith('agentAccounts: %s status command may still run: %s', ID, 'range lost')
+        expect(warn).toHaveBeenLastCalledWith('agentAccounts: %s status command may still run: %s', ID, 'no error code')
       })
     })
 

@@ -1,15 +1,15 @@
 /**
- * Registry of the agent CLIs that product subagent providers launch, such as Claude Code and Codex. Each provider
- * registers its CLI with `ctx.agentAccounts`; the registry runs the CLI's own read-only status command, keeps the result
- * for a configured time, explains a failed run with the sign-in command when the CLI reports no sign-in, and serves
- * the statuses to Settings through the `agentAccounts` Remote. Runs never wait for a status check. The registry never
- * reads, stores, or forwards a credential file or token, and never runs a command that signs in or out.
+ * Registry of the agent CLIs that plugins launch, such as Claude Code and Codex for the product subagent providers and
+ * Claude Code for its model route. Each plugin registers its CLI with `ctx.agentAccounts`; the registry runs the CLI's
+ * own read-only status command, keeps the result for a configured time, explains a failed run with the sign-in command
+ * when the CLI reports no sign-in, and serves the statuses to Settings through the `agentAccounts` Remote. Runs never
+ * wait for a status check. The registry never reads, stores, or forwards a credential file or token, and never runs a
+ * command that signs in or out.
  * @module @deepseek-ai/dsh-agent-accounts
  */
 
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import { errorMessage } from '@deepseek-ai/dsh-error'
 import type {} from '@deepseek-ai/dsh-subprocess'
 import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
@@ -24,7 +24,7 @@ export type * from './types.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
-    /** The agent CLIs product subagent providers register, and their sign-in status. */
+    /** The agent CLIs that subagent providers and model routes register, and their sign-in status. */
     agentAccounts: AgentAccounts
   }
 }
@@ -63,9 +63,18 @@ function signedOut(provider: AgentCliAccountProvider, cause: unknown, detail: st
   )
 }
 
+/**
+ * The machine-readable code of a failure, which is all a log line says about it: the messages of spawn, module
+ * resolution, and parser errors can quote a local path or the command's output.
+ */
+function failureCode(error: unknown): string {
+  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+  return typeof code === 'string' ? code : 'no error code'
+}
+
 function notFound(id: AgentCliId): AgentAccountError {
   return new AgentAccountError(
-    `agentAccounts: no agent CLI is registered as ${JSON.stringify(id)}; load its subagent plugin first.`,
+    `agentAccounts: no agent CLI is registered as ${JSON.stringify(id)}; load the plugin that runs it first.`,
     'AGENT_ACCOUNT_NOT_FOUND',
   )
 }
@@ -100,6 +109,8 @@ export default class AgentAccounts extends TypertRemoteService {
 
   /**
    * Register one agent CLI until the returned handle is disposed. The caller wraps the disposal in its own effect.
+   * Two plugins that run the same CLI, such as the Claude Code subagent and the Claude Code model route, register under
+   * different ids, because each runs it with its own executable and environment and so may use another sign-in.
    * @param provider - the CLI's id, product name, sign-in guidance, status command, and status parser.
    * @returns the handle that explains a failed run and withdraws the registration.
    * @throws `AgentAccountError` with `AGENT_ACCOUNT_DUPLICATE` when another registration holds the id.
@@ -194,7 +205,7 @@ export default class AgentAccounts extends TypertRemoteService {
     return owned
   }
 
-  /** Run the status command once; every failure reports `unknown` and logs a reason that names no output. */
+  /** Run the status command once; every failure reports `unknown` and logs a reason that names no output or path. */
   private async check(provider: AgentCliAccountProvider): Promise<AgentAccountStatus> {
     const fail = (reason: string): AgentAccountStatus => {
       this.ctx.logger.warn('agentAccounts: %s status check failed: %s', provider.id, reason)
@@ -207,16 +218,16 @@ export default class AgentAccounts extends TypertRemoteService {
         this.ctx.subprocess, command, this.config.statusTimeoutMs, this.lifetime.signal,
         (exit) => {
           void this.own(exit).catch((error: unknown) => {
-            this.ctx.logger.warn('agentAccounts: %s status command may still run: %s', provider.id, errorMessage(error))
+            this.ctx.logger.warn('agentAccounts: %s status command may still run: %s', provider.id, failureCode(error))
           })
         },
       )
       if (result.kind === 'failed') {
-        return fail(result.error === undefined ? result.reason : `${result.reason} (${errorMessage(result.error)})`)
+        return fail(result.error === undefined ? result.reason : `${result.reason} (${failureCode(result.error)})`)
       }
       return provider.readStatus(result.output)
     } catch (error: unknown) {
-      return fail(errorMessage(error))
+      return fail(`check (${failureCode(error)})`)
     }
   }
 }

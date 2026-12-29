@@ -39,7 +39,7 @@ The layer inserts Host rows only, so any profile can select it, including the sh
 
 | Field | Default | Meaning |
 |---|---|---|
-| `providerName` | `claude-code` | Non-empty registry name on `ctx.subagents`; each mounted instance needs a unique value |
+| `providerName` | `claude-code` | Non-empty registry name on `ctx.subagents`; each mounted instance needs a unique value, and `llm-claude-code` is rejected because the Claude Code model route registers its sign-in under it |
 | `model` | native Claude settings | Optional non-empty model name fixed for every run from this provider instance; omission sends no SDK override |
 | `env` | `{}` | Explicit SDK/CLI environment layered over the credential-scrubbed parent environment |
 | `permissionMode` | `dontAsk` | Native non-interactive permission policy fixed for every run from this provider instance |
@@ -82,7 +82,7 @@ The completion notice contains the final Claude Code answer, or the stop reason 
 
 An install that omits optional dependencies, uses an unsupported platform, or loses the selected payload leaves the provider dormant and fails the first delegation at the SDK startup boundary with a safe `query-start` / `unknown` failure fact; there is no host-CLI fallback. The original product error stays on the internal cause chain and in the provider's Host log. A cancelled run settles as `aborted`.
 
-While [`ctx.agentAccounts`](../agent-accounts/README.md) is loaded, the provider registers its CLI there under the provider name, and Settings shows on its **Agent accounts** page the CLI's own `auth status --json`, run from the home directory with the provider's `env` over the same scrubbed environment as a run. The status never holds a delegation back. When the SDK query fails to start or a started run fails for a reason other than a turn or budget limit, the provider runs the status command again, and only a signed-out answer changes the failure: the start rejects with `AgentAccountError` `AGENT_ACCOUNT_SIGNED_OUT`, or the run's diagnostic begins with the same message. The original failure's safe facts follow the message. It asks the model to have the user run `claude auth login` in a terminal, and to keep the same `CLAUDE_CONFIG_DIR` when the run environment sets one; the original failure stays its `cause`. A `claude.ai` sign-in whose key source is `/login managed key`, an Anthropic Console account, shows as an API key rather than a subscription; the key source is read on the Host and never leaves it. Only `loggedIn`, the sign-in method, and the subscription plan name leave the status command; the provider never reads `.credentials.json`.
+While [`ctx.agentAccounts`](../agent-accounts/README.md) is loaded, the provider registers its CLI there under the provider name, through the account that [`@deepseek-ai/dsh-agent-accounts/claude-code`](../agent-accounts/src/claude-code.ts) shares with the Claude Code model route, and Settings shows on its **Agent accounts** page the CLI's own `auth status --json`, run from the home directory with the provider's `env` over the same scrubbed environment as a run. The status never holds a delegation back. When the SDK query fails to start or a started run fails for a reason other than a turn or budget limit, the provider runs the status command again, and only a signed-out answer changes the failure: the start rejects with `AgentAccountError` `AGENT_ACCOUNT_SIGNED_OUT`, or the run's diagnostic begins with the same message. The original failure's safe facts follow the message. It asks the model to have the user run `claude auth login` in a terminal, and to keep the same `CLAUDE_CONFIG_DIR` when the run environment sets one; the original failure stays its `cause`. A `claude.ai` sign-in whose key source is `/login managed key`, an Anthropic Console account, shows as an API key rather than a subscription; the key source is read on the Host and never leaves it. Only `loggedIn`, the sign-in method, and the subscription plan name leave the status command; the provider never reads `.credentials.json`.
 
 -----
 
@@ -106,7 +106,6 @@ This section explains how the provider drives a real Claude Code CLI and where t
 |---|---|
 | [`src/index.ts`](src/index.ts) | Plugin entry: config schema, provider registration |
 | [`src/run.ts`](src/run.ts) | The SDK query lifecycle, result acceptance, and permission handling |
-| [`src/account.ts`](src/account.ts) | The CLI's sign-in status for `ctx.agentAccounts`: executable resolution in the SDK's order and `auth status --json` parsing |
 | [`src/process.ts`](src/process.ts) | Managed-range termination escalation on disposal |
 | [`cordis.patch.yml`](cordis.patch.yml) | The Profile layer that registers the provider and contributes preset delegation tools |
 

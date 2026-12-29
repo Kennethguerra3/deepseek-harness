@@ -80,7 +80,7 @@ export class ScriptedStatusProcess implements SubprocessHandle {
   }
 
   /** Make a lingering process range unobservable, as when its provider loses it. */
-  lose(error: Error): void {
+  lose(error: unknown): void {
     this.range.reject(error)
   }
 }
