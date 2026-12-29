@@ -1,5 +1,19 @@
-/** DSH defaults and application OSC colors for one xterm screen. */
+/** DSH defaults and application OSC colors for one xterm screen, and the colors of its search results. */
 import type { IDisposable, ITheme, Terminal } from '@xterm/xterm'
+import type { ISearchOptions } from '@xterm/addon-search'
+
+/**
+ * Search result decorations, colored by the theme. Every match takes its fill from the `.xterm-find-result-decoration`
+ * rule of the screen's stylesheet, the document-selection token the code viewer also gives its matches; the addon parses
+ * a fill given here as opaque `#RRGGBB`, so a token could not follow a theme change. The current match adds the
+ * business-primary outline, which the addon writes as an inline `outline` and the browser resolves from the screen's
+ * tokens. The overview-ruler colors are required by the addon but unused: the screen shows no overview ruler.
+ */
+export const SEARCH_DECORATIONS = {
+  activeMatchBorder: 'var(--dsw-alias-state-business-primary)',
+  matchOverviewRuler: 'var(--dsw-alias-bg-document-selection)',
+  activeMatchColorOverviewRuler: 'var(--dsw-alias-state-business-primary)',
+} as const satisfies ISearchOptions['decorations']
 
 /* oxlint-disable typescript/no-non-null-assertion -- OSC widths/indices are checked; DSH defaults precede cursor reads. */
 const ansiKeys = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white', 'brightBlack', 'brightRed', 'brightGreen', 'brightYellow', 'brightBlue', 'brightMagenta', 'brightCyan', 'brightWhite'] as const

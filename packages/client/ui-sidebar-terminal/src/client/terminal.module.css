@@ -11,6 +11,22 @@
 @media (hover: hover) {
   .handBack .handBackAction:hover:not(:disabled) { background: linear-gradient(var(--dsw-alias-interactive-bg-hover), var(--dsw-alias-interactive-bg-hover)), var(--dsw-alias-button-floating-fill); }
 }
+/* The find bar floats in the same corner from its own zero-height anchor, below the hand-back action when both show. */
+.search { position: relative; z-index: 1; flex: none; height: 0; }
+.searchPanel {
+  position: absolute; top: 6px; right: 14px; box-sizing: border-box; display: flex; align-items: center; gap: 2px;
+  max-width: calc(100% - 28px); height: 36px; padding: 4px; border: 0; border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-button-floating-fill); box-shadow: var(--dsw-elevation-panel);
+}
+.searchBelowHandBack .searchPanel { top: 40px; }
+.searchPanel .searchField { flex: 0 1 180px; min-width: 64px; height: 28px; border-radius: var(--dsw-radius-sm); }
+.searchCount { flex: none; padding: 0 4px; color: var(--dsw-alias-label-secondary); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.searchPanel .searchToggle,
+.searchPanel .searchButton { flex: none; width: 24px; height: 24px; padding: 0; color: var(--dsw-alias-label-secondary); }
+.search .searchPanel .searchToggle[aria-pressed='true'] { color: var(--dsw-alias-state-business-primary); background: var(--dsw-alias-interactive-bg-hover-accent); }
+/* Every match is filled with the document-selection token, which follows the theme; the addon outlines the current
+   match. The fill lies above the text, so it must not take the pointer from selection and links. */
+.screen :global(.xterm-find-result-decoration) { background: var(--dsw-alias-bg-document-selection); pointer-events: none; }
 .error { margin: 0; padding: 10px 12px; overflow-wrap: anywhere; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-l2); }
 .empty { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 16px; min-height: 0; padding: 24px; overflow: auto; text-align: center; }
 .emptyMessage { max-width: 28ch; margin: 0; line-height: 1.6; overflow-wrap: anywhere; }

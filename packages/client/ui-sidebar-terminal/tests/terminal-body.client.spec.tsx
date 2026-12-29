@@ -1,21 +1,40 @@
 // @vitest-environment jsdom
 /** Terminal startup, title editing and xterm's screen lifetime. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import type { ITheme } from '@xterm/xterm'
+import type { ILink, ILinkProvider, ITheme } from '@xterm/xterm'
 import type { ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import type { TerminalViewState } from '@deepseek-ai/dsh-api-terminal-controller/client'
 import type { TerminalHandBackOutcome, WebTerminalId } from '@deepseek-ai/dsh-api-terminal-controller/types'
 import { TerminalBody, type TerminalBodyProps } from '../src/client/terminal.tsx'
 import { TerminalTitle } from '../src/client/TerminalTitle.tsx'
+import { SEARCH_DECORATIONS } from '../src/client/terminal-theme.ts'
+import type { TerminalLinkBuffer } from '../src/client/terminal-links.ts'
+import css from '../src/client/terminal.module.css'
 import { en, zh } from '../src/client/locales.ts'
 
 const fake = vi.hoisted(() => ({
   terminals: [] as FakeTerminal[],
   dimensions: { cols: 120, rows: 40 } as { cols: number; rows: number } | undefined,
+  searches: [] as FakeSearch[],
+  webLinks: [] as { handler: (event: MouseEvent, uri: string) => void; options: { hover: () => void; leave: () => void } }[],
 }))
+/** The search addon: each search reports through `emit`, as the addon does when it decorates matches. */
+class FakeSearch {
+  readonly resultListeners: ((event: { resultIndex: number; resultCount: number }) => void)[] = []
+  readonly disposeResults = vi.fn()
+  readonly findNext = vi.fn((_term: string, _options?: object) => true)
+  readonly findPrevious = vi.fn((_term: string, _options?: object) => true)
+  readonly clearDecorations = vi.fn()
+  constructor(readonly options: object) { fake.searches.push(this) }
+  onDidChangeResults(listener: (event: { resultIndex: number; resultCount: number }) => void) {
+    this.resultListeners.push(listener)
+    return { dispose: this.disposeResults }
+  }
+  emit(resultIndex: number, resultCount: number) { for (const listener of this.resultListeners) listener({ resultIndex, resultCount }) }
+}
 class FakeTerminal {
   options: { disableStdin?: boolean; theme?: ITheme; fontFamily?: string; fontSize?: number }
   textarea: HTMLTextAreaElement | undefined = document.createElement('textarea')
@@ -38,6 +57,25 @@ class FakeTerminal {
   readonly dispose = vi.fn()
   readonly write = vi.fn((_data: string, callback: () => void) => { callback() })
   readonly loadAddon = vi.fn()
+  readonly clearSelection = vi.fn()
+  readonly linkProviders: ILinkProvider[] = []
+  readonly disposeLinks = vi.fn()
+  readonly registerLinkProvider = vi.fn((provider: ILinkProvider) => {
+    this.linkProviders.push(provider)
+    return { dispose: this.disposeLinks }
+  })
+  /** The rows the link provider reads, one unwrapped line of single-width cells each. */
+  lines: string[] = []
+  readonly buffer: { readonly active: TerminalLinkBuffer } = { active: {
+    getLine: (y: number) => {
+      const text = this.lines[y]
+      return text === undefined ? undefined : {
+        isWrapped: false, length: text.length,
+        getCell: (x: number) => ({ getChars: () => text.charAt(x), getWidth: () => 1 }),
+      }
+    },
+    getNullCell: () => ({ getChars: () => '', getWidth: () => 1 }),
+  } }
   constructor(options: object) { this.options = options; fake.terminals.push(this) }
   open(node: HTMLElement) {
     node.appendChild(this.textarea!)
@@ -60,6 +98,14 @@ class FakeTerminal {
 }
 vi.mock('@xterm/xterm', () => ({ Terminal: vi.fn(function (options: object) { return new FakeTerminal(options) }) }))
 vi.mock('@xterm/addon-fit', () => ({ FitAddon: class { proposeDimensions() { return fake.dimensions } } }))
+vi.mock('@xterm/addon-search', () => ({ SearchAddon: vi.fn(function (options: object) { return new FakeSearch(options) }) }))
+vi.mock('@xterm/addon-web-links', () => ({
+  WebLinksAddon: vi.fn(function (handler: (event: MouseEvent, uri: string) => void, options: { hover: () => void; leave: () => void }) {
+    const addon = { handler, options }
+    fake.webLinks.push(addon)
+    return addon
+  }),
+}))
 
 let measure: (() => void) | undefined
 const disconnect = vi.fn()
@@ -67,6 +113,8 @@ let boxWidth = 800
 let boxHeight = 600
 beforeEach(() => {
   fake.terminals.length = 0
+  fake.searches.length = 0
+  fake.webLinks.length = 0
   fake.dimensions = { cols: 120, rows: 40 }
   boxWidth = 800
   boxHeight = 600
@@ -74,7 +122,9 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => boxHeight)
   vi.stubGlobal('ResizeObserver', class { constructor(callback: () => void) { measure = callback } observe() {} disconnect = disconnect })
 })
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); disconnect.mockClear(); measure = undefined })
+afterEach(() => {
+  cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); disconnect.mockClear(); measure = undefined
+})
 
 const info = { id: 'terminal' as WebTerminalId, title: 'bash', shell: { path: '/bin/bash', name: 'bash', args: ['-i'] }, cwd: '/workspace', cols: 80, rows: 24, state: 'running' as const, exitCode: null, origin: 'user' as const, control: 'user' as const }
 const environment = { cwd: '/workspace', maxCols: 200, maxRows: 100, scrollback: 1000, maxInputBytes: 1000, maxBufferedBytes: 100_000 }
@@ -89,7 +139,7 @@ const titleSurfaces = [
     wrap: (title: ReactNode) => <header data-dockkit-float-grip="pane"><div data-dockkit-float-title><span>{title}</span></div></header>,
   },
 ]
-function mount(initial: TerminalViewState | undefined = idle, dictionary = en) {
+function mount(initial: TerminalViewState | undefined = idle, dictionary = en, commandKey = false) {
   let state: TerminalViewState | undefined = initial
   let visible = true
   let theme: ThemeSnapshot = {
@@ -103,17 +153,30 @@ function mount(initial: TerminalViewState | undefined = idle, dictionary = en) {
     handBack: vi.fn(async (_confirmed: boolean): Promise<TerminalHandBackOutcome> => 'returned'),
   }
   const openTab = vi.fn()
-  const tab = () => ({ tab: { id: 'tab', title: 'Terminal', visible, actions: { openTab } } })
+  const openResource = vi.fn()
+  const actions = { openTab, openResource }
+  const tab = () => ({ tab: { id: 'tab', title: 'Terminal', visible, actions } })
+  const sidebarBrowser = vi.fn(() => true)
+  const fileAddress = vi.fn((path: string, directory: string | undefined): string | undefined => `file:${directory ?? '?'}|${path}`)
+  // The find bar each page offers to the shortcut, by occurrence key.
+  const finders = new Map<string, () => void>()
+  const registerFind = vi.fn((key: string, open: () => void) => {
+    finders.set(key, open)
+    return () => { finders.delete(key) }
+  })
   // The test supplies the owner and model hooks consumed here; the remaining slot props are framework-owned.
-  const props = {
+  const slot = {
     view: () => model,
     useTerminal: (_key: string, select?: (value: TerminalViewState | undefined) => unknown) => select === undefined ? state : select(state),
     useTheme: (select: (value: ThemeSnapshot) => unknown) => select(theme),
     useTabInfo: tab, t: makeTranslate(dictionary),
   } as unknown as TerminalBodyProps
+  const props: TerminalBodyProps = { ...slot, sidebarBrowser, fileAddress, commandKey, registerFind }
   const view = render(<TerminalBody {...props} />)
   return {
-    view, props, model, detach, openTab,
+    view, props, model, detach, openTab, openResource, sidebarBrowser, fileAddress, finders, registerFind,
+    /** Press the find shortcut while this page is the command target. */
+    find() { act(() => { finders.get('tab')!() }) },
     changeTheme(next: Partial<ThemeSnapshot> = {}) {
       theme = { ...theme, ...next, revision: theme.revision + 1 }
       view.rerender(<TerminalBody {...props} />)
@@ -730,4 +793,263 @@ it('offers a new terminal after process exit while preserving its final output f
   expect(h.view.queryByRole('button', { name: en.reconnect })).toBeNull()
   fireEvent.click(h.view.getByRole('button', { name: en.new }))
   expect(h.openTab).toHaveBeenCalledExactlyOnceWith('terminal', { replaceTab: true })
+})
+
+const connected: TerminalViewState = { ...idle, info, phase: 'connected', writable: true }
+const searchOptions = (overrides: object = {}) => ({
+  caseSensitive: false,
+  regex: false,
+  incremental: true,
+  decorations: SEARCH_DECORATIONS,
+  ...overrides,
+})
+
+it('opens the find bar from the find shortcut, steps with Enter and Shift+Enter, and closes with Escape', () => {
+  const h = mount(connected)
+  const terminal = fake.terminals[0]!
+  const search = fake.searches[0]!
+  expect(search.options).toEqual({ highlightLimit: 1000 })
+  expect(terminal.loadAddon).toHaveBeenCalledWith(search)
+  expect(h.registerFind).toHaveBeenCalledExactlyOnceWith('tab', expect.any(Function))
+  expect(h.view.queryByRole('search')).toBeNull()
+  h.find()
+  const field = h.view.getByRole('textbox', { name: en['search.title'] })
+  expect(h.view.getByRole('search', { name: en['search.title'] })).toBeDefined()
+  expect(field.getAttribute('placeholder')).toBe(en['search.placeholder'])
+  expect(document.activeElement).toBe(field)
+  fireEvent.change(field, { target: { value: 'error' } })
+  expect(search.findNext).toHaveBeenLastCalledWith('error', searchOptions())
+  act(() => { search.emit(2, 12) })
+  expect(h.view.getByText('3 of 12').getAttribute('aria-live')).toBe('polite')
+  fireEvent.keyDown(field, { key: 'Enter' })
+  expect(search.findNext).toHaveBeenLastCalledWith('error', searchOptions({ incremental: false }))
+  fireEvent.keyDown(field, { key: 'Enter', shiftKey: true })
+  expect(search.findPrevious).toHaveBeenLastCalledWith('error', searchOptions({ incremental: false }))
+  fireEvent.keyDown(field, { key: 'Enter', isComposing: true })
+  fireEvent.keyDown(field, { key: 'Enter', keyCode: 229 })
+  fireEvent.keyDown(field, { key: 'a' })
+  expect(search.findNext).toHaveBeenCalledTimes(2)
+  expect(search.findPrevious).toHaveBeenCalledOnce()
+  terminal.focus.mockClear()
+  fireEvent.keyDown(field, { key: 'Escape' })
+  expect(h.view.queryByRole('search')).toBeNull()
+  expect(search.clearDecorations).toHaveBeenCalledOnce()
+  expect(terminal.focus).toHaveBeenCalledOnce()
+})
+
+it('offers the find bar to the shortcut only while the terminal is on screen', () => {
+  const h = mount(connected)
+  expect(h.finders.has('tab')).toBe(true)
+  h.update(connected, false)
+  expect(h.finders.has('tab')).toBe(false)
+  h.update(connected, true)
+  expect(h.finders.has('tab')).toBe(true)
+  h.view.unmount()
+  expect(h.finders.has('tab')).toBe(false)
+})
+
+it('steps, toggles options and closes from the find bar controls', () => {
+  const h = mount(connected)
+  const search = fake.searches[0]!
+  h.find()
+  fireEvent.change(h.view.getByRole('textbox', { name: en['search.title'] }), { target: { value: 'warn' } })
+  expect(search.clearDecorations).not.toHaveBeenCalled()
+  const matchCase = h.view.getByRole('button', { name: en['search.matchCase'] })
+  expect(matchCase.textContent).toBe(en['search.matchCaseGlyph'])
+  fireEvent.click(matchCase)
+  expect(matchCase.getAttribute('aria-pressed')).toBe('true')
+  // The addon keeps its highlights when only an option changes, so the screen clears them first.
+  expect(search.clearDecorations).toHaveBeenCalledOnce()
+  expect(search.findNext).toHaveBeenLastCalledWith('warn', searchOptions({ caseSensitive: true }))
+  const regex = h.view.getByRole('button', { name: en['search.regex'] })
+  expect(regex.textContent).toBe(en['search.regexGlyph'])
+  fireEvent.click(regex)
+  expect(regex.getAttribute('aria-pressed')).toBe('true')
+  expect(search.clearDecorations).toHaveBeenCalledTimes(2)
+  expect(search.findNext).toHaveBeenCalledTimes(2)
+  fireEvent.click(h.view.getByRole('button', { name: en['search.previous'] }))
+  expect(search.findPrevious).toHaveBeenLastCalledWith('warn', searchOptions({ caseSensitive: true, regex: true, incremental: false }))
+  fireEvent.click(h.view.getByRole('button', { name: en['search.next'] }))
+  expect(search.findNext).toHaveBeenLastCalledWith('warn', searchOptions({ caseSensitive: true, regex: true, incremental: false }))
+  fireEvent.click(h.view.getByRole('button', { name: en['search.close'] }))
+  expect(h.view.queryByRole('search')).toBeNull()
+})
+
+it('runs a regular expression only on Enter and says so until then, also after reopening', () => {
+  const h = mount(connected)
+  const search = fake.searches[0]!
+  h.find()
+  const field = h.view.getByRole('textbox', { name: en['search.title'] })
+  const counter = () => h.view.getByRole('search').querySelector('[aria-live]')?.textContent
+  fireEvent.click(h.view.getByRole('button', { name: en['search.regex'] }))
+  expect(counter()).toBeUndefined()
+  // A pattern that backtracks without end on a long run of `a` must not run while it is typed.
+  fireEvent.change(field, { target: { value: '(a+)+$' } })
+  expect(search.findNext).not.toHaveBeenCalled()
+  expect(search.clearDecorations).toHaveBeenCalledTimes(2)
+  expect(counter()).toBe(en['search.pending'])
+  fireEvent.keyDown(field, { key: 'Enter' })
+  expect(search.findNext).toHaveBeenCalledExactlyOnceWith('(a+)+$', searchOptions({ regex: true, incremental: false }))
+  act(() => { search.emit(0, 3) })
+  expect(counter()).toBe('1 of 3')
+  fireEvent.change(field, { target: { value: '(a+)+' } })
+  expect(counter()).toBe(en['search.pending'])
+  fireEvent.click(h.view.getByRole('button', { name: en['search.matchCase'] }))
+  expect(search.clearDecorations).toHaveBeenCalledTimes(4)
+  expect(search.findNext).toHaveBeenCalledOnce()
+  fireEvent.keyDown(field, { key: 'Escape' })
+  h.find()
+  expect(search.findNext).toHaveBeenCalledOnce()
+  expect(counter()).toBe(en['search.pending'])
+  fireEvent.click(h.view.getByRole('button', { name: en['search.regex'] }))
+  expect(search.findNext).toHaveBeenLastCalledWith('(a+)+', searchOptions({ caseSensitive: true }))
+})
+
+it('counts matches, marks an unknown position and the highlight limit, and reads an unfinished expression as no results', () => {
+  const h = mount(connected, zh)
+  const terminal = fake.terminals[0]!
+  const search = fake.searches[0]!
+  h.find()
+  const field = h.view.getByRole('textbox', { name: zh['search.title'] })
+  const counter = () => h.view.getByRole('search').querySelector('[aria-live]')?.textContent
+  fireEvent.change(field, { target: { value: 'x' } })
+  expect(counter()).toBeUndefined()
+  act(() => { search.emit(-1, 1000) })
+  expect(counter()).toBe('第 ? 项，共 1000+ 项')
+  act(() => { search.emit(0, 0) })
+  expect(counter()).toBe(zh['search.noResults'])
+  act(() => { search.emit(4, 999) })
+  expect(counter()).toBe('第 5 项，共 999 项')
+  fireEvent.click(h.view.getByRole('button', { name: zh['search.regex'] }))
+  fireEvent.change(field, { target: { value: '(' } })
+  search.findNext.mockImplementationOnce(() => { throw new SyntaxError('Invalid regular expression: /(/: Unterminated group') })
+  fireEvent.keyDown(field, { key: 'Enter' })
+  expect(counter()).toBe(zh['search.noResults'])
+  expect(search.clearDecorations).toHaveBeenCalledTimes(3)
+  expect(terminal.clearSelection).toHaveBeenCalledOnce()
+  fireEvent.change(field, { target: { value: '' } })
+  expect(counter()).toBeUndefined()
+})
+
+it('reopens with the last term and its matches, and selects the term on a repeated shortcut', () => {
+  const h = mount(connected)
+  const terminal = fake.terminals[0]!
+  const search = fake.searches[0]!
+  h.find()
+  const typed = h.view.getByRole('textbox', { name: en['search.title'] }) as HTMLInputElement
+  fireEvent.change(typed, { target: { value: 'abc' } })
+  typed.setSelectionRange(3, 3)
+  terminal.textarea!.focus()
+  h.find()
+  expect(document.activeElement).toBe(typed)
+  expect([typed.selectionStart, typed.selectionEnd]).toEqual([0, 3])
+  fireEvent.keyDown(typed, { key: 'Escape' })
+  search.findNext.mockClear()
+  h.find()
+  const reopened = h.view.getByRole('textbox', { name: en['search.title'] }) as HTMLInputElement
+  expect(reopened.value).toBe('abc')
+  expect(search.findNext).toHaveBeenCalledExactlyOnceWith('abc', searchOptions())
+  fireEvent.keyDown(reopened, { key: 'Escape' })
+  search.findNext.mockImplementationOnce(() => { throw new SyntaxError('Invalid regular expression') })
+  h.find()
+  expect(h.view.getByText(en['search.noResults'])).toBeDefined()
+  const field = h.view.getByRole('textbox', { name: en['search.title'] })
+  fireEvent.change(field, { target: { value: '' } })
+  fireEvent.keyDown(field, { key: 'Escape' })
+  search.findNext.mockClear()
+  h.find()
+  expect(search.findNext).not.toHaveBeenCalled()
+})
+
+it('floats the find bar below the hand-back action that holds the same corner', () => {
+  const lowered = css.searchBelowHandBack
+  if (lowered === undefined) throw new Error('searchBelowHandBack class missing from terminal.module.css')
+  const h = mount({ ...idle, info: takenOver, phase: 'connected', writable: true })
+  h.find()
+  expect(h.view.getByRole('search').parentElement!.classList.contains(lowered)).toBe(true)
+  h.update(connected)
+  expect(h.view.getByRole('search').parentElement!.classList.contains(lowered)).toBe(false)
+})
+
+/** The links the file provider reports for one row. */
+function fileLinks(terminal: FakeTerminal, y: number): ILink[] {
+  let links: ILink[] | undefined
+  terminal.linkProviders[0]!.provideLinks(y, (provided) => { links = provided })
+  return links!
+}
+
+it('opens web links with Control-click in the side browser, or a new browser tab without one, and shows the hint', () => {
+  const opened = vi.spyOn(window, 'open').mockReturnValue(null)
+  const h = mount(connected)
+  const [web] = fake.webLinks
+  const screen = fake.terminals[0]!.textarea!.parentElement!
+  web!.handler(new MouseEvent('click'), 'https://example.com/docs')
+  web!.handler(new MouseEvent('click', { ctrlKey: true }), 'ftp://example.com/file')
+  expect(h.openTab).not.toHaveBeenCalled()
+  web!.handler(new MouseEvent('click', { ctrlKey: true }), 'https://example.com/docs')
+  expect(h.openTab).toHaveBeenCalledExactlyOnceWith('browser', { params: { url: 'https://example.com/docs' } })
+  h.sidebarBrowser.mockReturnValue(false)
+  web!.handler(new MouseEvent('click', { ctrlKey: true }), 'http://localhost:3000/')
+  expect(opened).toHaveBeenCalledExactlyOnceWith('http://localhost:3000/', '_blank', 'noopener,noreferrer')
+  expect(h.openTab).toHaveBeenCalledOnce()
+  web!.options.hover()
+  expect(screen.title).toBe(en['link.hint'])
+  web!.options.leave()
+  expect(screen.hasAttribute('title')).toBe(false)
+})
+
+it('opens file links with Control-click in the side panel at their line, against the terminal directory', () => {
+  const h = mount(connected)
+  const terminal = fake.terminals[0]!
+  terminal.lines = ['error src/app.ts:12:3 here', 'see /etc/hosts']
+  const [link] = fileLinks(terminal, 1)
+  expect(link!.text).toBe('src/app.ts:12:3')
+  link!.activate(new MouseEvent('click'), link!.text)
+  expect(h.openResource).not.toHaveBeenCalled()
+  link!.activate(new MouseEvent('click', { ctrlKey: true }), link!.text)
+  expect(h.fileAddress).toHaveBeenCalledExactlyOnceWith('src/app.ts', '/workspace')
+  expect(h.openResource).toHaveBeenCalledExactlyOnceWith('file:/workspace|src/app.ts', { params: { line: 12 } })
+  const [hosts] = fileLinks(terminal, 2)
+  hosts!.activate(new MouseEvent('click', { ctrlKey: true }), hosts!.text)
+  expect(h.openResource).toHaveBeenLastCalledWith('file:/workspace|/etc/hosts', undefined)
+  const screen = terminal.textarea!.parentElement!
+  hosts!.hover!(new MouseEvent('mouseover'), hosts!.text)
+  expect(screen.title).toBe(en['link.hint'])
+  hosts!.leave!(new MouseEvent('mouseout'), hosts!.text)
+  expect(screen.hasAttribute('title')).toBe(false)
+})
+
+it('opens nothing for a file link while the Session execution host is unknown', () => {
+  const h = mount(connected)
+  const terminal = fake.terminals[0]!
+  terminal.lines = ['see /etc/hosts']
+  h.fileAddress.mockReturnValue(undefined)
+  fileLinks(terminal, 1)[0]!.activate(new MouseEvent('click', { ctrlKey: true }), '/etc/hosts')
+  expect(h.fileAddress).toHaveBeenCalledExactlyOnceWith('/etc/hosts', '/workspace')
+  expect(h.openResource).not.toHaveBeenCalled()
+})
+
+it('follows links with Command on Apple devices, where Control-click opens the context menu', () => {
+  const h = mount(connected, en, true)
+  const terminal = fake.terminals[0]!
+  terminal.lines = ['src/app.ts']
+  const [link] = fileLinks(terminal, 1)
+  link!.activate(new MouseEvent('click', { ctrlKey: true }), link!.text)
+  fake.webLinks[0]!.handler(new MouseEvent('click', { ctrlKey: true }), 'https://example.com')
+  expect(h.openResource).not.toHaveBeenCalled()
+  expect(h.openTab).not.toHaveBeenCalled()
+  link!.activate(new MouseEvent('click', { metaKey: true }), link!.text)
+  expect(h.openResource).toHaveBeenCalledExactlyOnceWith('file:/workspace|src/app.ts', undefined)
+  link!.hover!(new MouseEvent('mouseover'), link!.text)
+  expect(terminal.textarea!.parentElement!.title).toBe(en['link.hintMac'])
+})
+
+it('releases the search listener and the file links before disposing the emulator', () => {
+  const h = mount(connected)
+  const terminal = fake.terminals[0]!
+  const search = fake.searches[0]!
+  h.view.unmount()
+  expect(search.disposeResults).toHaveBeenCalledOnce()
+  expect(terminal.disposeLinks).toHaveBeenCalledOnce()
+  expect(terminal.disposeLinks.mock.invocationCallOrder[0]).toBeLessThan(terminal.dispose.mock.invocationCallOrder[0]!)
 })

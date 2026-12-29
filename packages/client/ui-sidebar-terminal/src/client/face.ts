@@ -8,6 +8,26 @@ export interface TerminalInjected {
   /** @param key - sidebar occurrence key. @returns its terminal commands. */
   readonly view: (key: string) => TerminalView
   readonly keyedHooks: { readonly terminal: (key: string) => HostObservable<TerminalViewState> }
+  /** @returns whether a side browser page type is installed, so a web link can open beside the terminal. */
+  readonly sidebarBrowser: () => boolean
+  /**
+   * The Session file address of a path printed in the terminal. A terminal runs where its Session executes: on the
+   * Session's selected execution host, or on the Host when it selected none, so the address names that host.
+   * @param path - absolute path, or a path relative to `directory`.
+   * @param directory - the directory a relative path is read against, when known.
+   * @returns a `dsh-resource://file/session/…` address, or `undefined` while the Session is not open in this window:
+   * its execution host is then unknown, and a guess could name a file on another machine.
+   */
+  readonly fileAddress: (path: string, directory: string | undefined) => string | undefined
+  /** Whether the primary modifier is Command, as on the shortcut registry's macOS platform. */
+  readonly commandKey: boolean
+  /**
+   * Offer one terminal page's find bar to the find shortcut while the page is on screen.
+   * @param key - sidebar occurrence key.
+   * @param open - opens the find bar, or selects its term when it is open.
+   * @returns a disposer that leaves a newer offer for the same page in place.
+   */
+  readonly registerFind: (key: string, open: () => void) => () => void
 }
 
 

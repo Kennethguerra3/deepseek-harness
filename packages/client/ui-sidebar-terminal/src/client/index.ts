@@ -2,8 +2,10 @@
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { Context } from '@deepseek-ai/cordis'
 import type { WebTerminalId, WebTerminalInfo } from '@deepseek-ai/dsh-api-terminal-controller/types'
-import type { SidebarRightTabParamsMap, TabId } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import type { SidebarRightNavigationParams, TabId } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
+import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-api-terminal-controller/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -24,6 +26,15 @@ import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 export const inject = ['slots', 'locale', 'sidebarRight', 'sidebarRightTabs', 'webTerminals', 'theme', 'shortcuts']
 
 /**
+ * The id of the execution host a Session selected, read from the opaque `workingDirectoryHost` projection snapshot,
+ * which holds `{ id, cwd }` for a selected host and nothing for the Host itself.
+ */
+function executionHostId(snapshot: unknown): string | undefined {
+  return typeof snapshot === 'object' && snapshot !== null && 'id' in snapshot && typeof snapshot.id === 'string'
+    ? snapshot.id : undefined
+}
+
+/**
  * Register the terminal type, observable views and background process cleanup.
  * @param ctx - Client root Context with sidebar and terminal services.
  */
@@ -37,7 +48,8 @@ export function apply(ctx: Context): void {
     sync()
     return () => { unsubscribe(); ctx.webTerminals.retainTabs([]) }
   }, 'ui-sidebar-terminal.window-holds')
-  const target = (sessionId: SessionId, key: string): SidebarRightTabParamsMap['terminal'] | undefined =>
+  // The navigation parameters of any page or resource type; the callers keep the terminal's own by their keys.
+  const target = (sessionId: SessionId, key: string): SidebarRightNavigationParams =>
     ctx.sidebarRight.tabDomain.occurrence(sessionId, { id: key as TabId }).navigation.getSnapshot().params
   const terminalId = (sessionId: SessionId, key: string): WebTerminalId | undefined => {
     const params = target(sessionId, key)
@@ -68,6 +80,33 @@ export function apply(ctx: Context): void {
       return { status: 'handled', run: () => { ctx.sidebarRight.openTabFromTarget('terminal', target) } }
     },
   }), 'ui-sidebar-terminal: shortcut')
+  // The find bar of each terminal page on screen, by Session and occurrence key.
+  const finders = new Map<string, () => void>()
+  const finderKey = (sessionId: SessionId, key: string): string => `${sessionId}\n${key}`
+  // Primary+F belongs to the code viewer's fixed find and, on Windows and Linux, sends Control-F (forward character)
+  // to the shell; a single-modifier F is also not a Web default. Desktop adds Shift, as editors do for find in files;
+  // the Web uses Alt because session fork already takes Primary+Shift+F there.
+  // Windows and macOS Desktop take every bound key before the page sees it, whatever has focus, so a key passed on
+  // would do nothing. The command therefore works anywhere: it opens the find bar of the terminal page the sidebar
+  // command target names (the focused page, or the active page of the on-screen dock), and is blocked without one.
+  ctx.effect(() => ctx.shortcuts.register({
+    id: 'terminal.find' as ShortcutCommandId, label: () => t('search.title'), aliases: ['find in terminal', 'search terminal'],
+    defaults: {
+      'desktop:macos': { code: 'KeyF', modifiers: ['primary', 'shift'] },
+      'desktop:windows': { code: 'KeyF', modifiers: ['primary', 'shift'] },
+      'desktop:linux': { code: 'KeyF', modifiers: ['primary', 'shift'] },
+      'web:macos': { code: 'KeyF', modifiers: ['primary', 'alt'] },
+      'web:windows': { code: 'KeyF', modifiers: ['primary', 'alt'] },
+    },
+    regions: ['page', 'editable', 'terminal'], modals: [],
+    resolve: ({ target: element, modal }) => {
+      // Desktop priority keys reach the command under a dialog; the find field would take focus from it.
+      if (modal !== null) return { status: 'blocked', reason: t('shortcut.closeDialog') }
+      const target = ctx.sidebarRight.commandTarget(element)
+      const open = target?.tabId === undefined ? undefined : finders.get(finderKey(target.sessionId, target.tabId))
+      return open === undefined ? { status: 'blocked', reason: t('shortcut.noTerminal') } : { status: 'handled', run: open }
+    },
+  }), 'ui-sidebar-terminal: find shortcut')
   ctx.effect(() => ctx.locale.register(namespace, { zh, en, ja, es, fr, de, ru, pt }), 'ui-sidebar-terminal.copy')
   ctx.effect(() => ctx.sidebarRightTabs.register({
     id, kind: 'terminal', multiple: true, priority: 'builtin', title: () => t('title'),
@@ -79,6 +118,20 @@ export function apply(ctx: Context): void {
   const inject = (sessionId: SessionId): TerminalInjected => ({
     view: key => view(sessionId, key),
     keyedHooks: { terminal: key => view(sessionId, key).state },
+    sidebarBrowser: () => ctx.sidebarRightTabs.get('browser') !== undefined,
+    // Terminals run where the Session executes, so a path names a file on its execution host, read at click time.
+    fileAddress: (path, directory) => {
+      const session = ctx.get('sessions')?.binding(sessionId)?.session
+      if (session === undefined) return undefined
+      const host = session.projections.faceOf('workingDirectoryHost').getSnapshot()
+      return fileAddressFor(sessionId, directory, path, executionHostId(host))
+    },
+    commandKey: ctx.shortcuts.platform === 'macos',
+    registerFind: (key, open) => {
+      const entry = finderKey(sessionId, key)
+      finders.set(entry, open)
+      return () => { if (finders.get(entry) === open) finders.delete(entry) }
+    },
   })
   ctx.effect(() => ctx.slots.inject('sidebar.right.tab.guide.entry', () => ctx.slots.register({
     name: 'sidebar.right.tab.guide.entry', key: id, locale: namespace,

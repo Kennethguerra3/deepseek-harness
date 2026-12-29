@@ -5,7 +5,10 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { cleanup, render, waitFor } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'
-import type { ShortcutCommand } from '@deepseek-ai/dsh-client-shortcuts/client'
+import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
+import { ShortcutRegistry } from '@deepseek-ai/dsh-client-shortcuts/src/client/registry.ts'
+import { createWorkspaceShortcutControls, installWorkspaceShortcuts } from '@deepseek-ai/dsh-client-ui-workspace/src/client/shortcuts.ts'
+import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WebTerminalId, WebTerminalInfo } from '@deepseek-ai/dsh-api-terminal-controller/types'
@@ -29,8 +32,9 @@ vi.mock('../src/client/terminal.tsx', () => ({ TerminalBody: renderedTerminal })
 
 afterEach(() => { cleanup(); renderedTerminal.mockClear() })
 
-async function mountPlugin() {
+async function mountPlugin(options: { sessions?: unknown; platform?: 'macos' | 'windows' | 'linux' } = {}) {
   const ctx = new Context()
+  if (options.sessions !== undefined) ctx.provide('sessions', options.sessions as never)
   const tabs = new SidebarRightTabRegistry(ctx)
   ctx.provide('sidebarRightTabs', tabs)
   const entries: {
@@ -84,7 +88,7 @@ async function mountPlugin() {
   ctx.provide('shortcuts', { register: (command: ShortcutCommand) => {
     commands.push(command)
     return () => { commands.splice(commands.indexOf(command), 1) }
-  }, catalog: { getSnapshot: () => SHORTCUT_CATALOG, subscribe: () => () => {} } } as never)
+  }, catalog: { getSnapshot: () => SHORTCUT_CATALOG, subscribe: () => () => {} }, platform: options.platform ?? 'linux' } as never)
   ctx.provide('locale', {
     bind: () => (key: string) => key,
     register: (name: string, values: unknown) => { dictionaries.set(name, values); return () => { dictionaries.delete(name) } },
@@ -258,4 +262,137 @@ it('closes the tabs of a terminal that leaves the roster in Agent control and ke
   } finally {
     await h.dispose()
   }
+})
+
+it('opens the find bar of the terminal page the sidebar command names, anywhere in the window', async () => {
+  const h = await mountPlugin()
+  try {
+    const command = h.commands.find(item => item.id === 'terminal.find')!
+    expect(command.label()).toBe('search.title')
+    expect(command.regions).toEqual(['page', 'editable', 'terminal'])
+    expect(command.modals).toEqual([])
+    const sessionId = 'session' as SessionId
+    const face = h.entries.find(entry => entry.name === 'sidebar.right.pane.tab')!.inject(sessionId) as TerminalInjected
+    const open = vi.fn()
+    const withdraw = face.registerFind('tab-1', open)
+    const field = document.createElement('input')
+    const page = { region: 'editable', modal: null, target: field } as const
+    h.commandTarget.mockReturnValue({ sessionId, tabId: 'tab-1' })
+    const result = command.resolve(page)
+    expect(h.commandTarget).toHaveBeenCalledWith(field)
+    if (result.status !== 'handled') throw new Error('Expected the find command to reach the terminal page')
+    expect(open).not.toHaveBeenCalled()
+    result.run()
+    expect(open).toHaveBeenCalledOnce()
+    // Another page, another Session's page of the same key, or no page holds no find bar.
+    const noTerminal = { status: 'blocked', reason: 'shortcut.noTerminal' }
+    h.commandTarget.mockReturnValue({ sessionId, tabId: 'tab-2' })
+    expect(command.resolve(page)).toEqual(noTerminal)
+    h.commandTarget.mockReturnValue({ sessionId: 'other' as SessionId, tabId: 'tab-1' })
+    expect(command.resolve(page)).toEqual(noTerminal)
+    h.commandTarget.mockReturnValue({ sessionId, tabId: undefined })
+    expect(command.resolve(page)).toEqual(noTerminal)
+    h.commandTarget.mockReturnValue(undefined)
+    expect(command.resolve({ ...page, region: 'page', target: null })).toEqual(noTerminal)
+    // Windows and macOS Desktop deliver the key under a dialog too; the find field must not take focus from it.
+    h.commandTarget.mockClear()
+    expect(command.resolve({ ...page, modal: 'settings' })).toEqual({ status: 'blocked', reason: 'shortcut.closeDialog' })
+    expect(h.commandTarget).not.toHaveBeenCalled()
+    // A page withdrawn after a newer offer for the same key leaves that offer in place.
+    h.commandTarget.mockReturnValue({ sessionId, tabId: 'tab-1' })
+    const newer = vi.fn()
+    const withdrawNewer = face.registerFind('tab-1', newer)
+    withdraw()
+    const again = command.resolve(page)
+    if (again.status !== 'handled') throw new Error('Expected the newer find bar')
+    again.run()
+    expect(newer).toHaveBeenCalledOnce()
+    withdrawNewer()
+    expect(command.resolve(page)).toEqual(noTerminal)
+  } finally { await h.dispose() }
+  expect(h.commands).toEqual([])
+})
+
+/** Register the workspace's own commands, session fork among them, into a registry as the workspace plugin does. */
+async function installWorkspaceCommands(registry: ShortcutRegistry): Promise<() => Promise<void>> {
+  const ctx = new Context()
+  ctx.provide('locale', { bind: () => (key: string) => key } as never)
+  ctx.provide('shortcuts', { register: (command: ShortcutCommand) => registry.register(command) } as never)
+  const fiber = await ctx.plugin({
+    inject: ['locale', 'shortcuts'],
+    apply: (scope: Context) => {
+      installWorkspaceShortcuts(scope, { startSession: vi.fn(), forkSession: vi.fn() }, createWorkspaceShortcutControls(),
+        vi.fn(), vi.fn(), vi.fn())
+    },
+  })
+  return async () => { await fiber.dispose(); await ctx.fiber.dispose() }
+}
+
+it.each([
+  ['desktop', 'macos'], ['desktop', 'windows'], ['desktop', 'linux'], ['web', 'macos'], ['web', 'windows'], ['web', 'linux'],
+] as const)('gives the find shortcut a default that no other F binding holds on %s %s', async (runtime, platform) => {
+  const h = await mountPlugin()
+  const registry = new ShortcutRegistry(runtime, platform)
+  const uninstall = await installWorkspaceCommands(registry)
+  try {
+    expect(registry.catalog.getSnapshot().some(entry => entry.id === 'session.fork')).toBe(true)
+    // The code viewer's fixed Primary+F is a private constant of that package.
+    registry.registerFixed({
+      id: 'codeViewer.find' as ShortcutCommandId, label: () => 'find', keys: [], group: 'application',
+      bindings: [{ code: 'KeyF', modifiers: ['primary'] }],
+    })
+    for (const command of h.commands) registry.register(command)
+    const row = registry.catalog.getSnapshot().find(entry => entry.id === 'terminal.find')!
+    expect(row.issue).toBeNull()
+    expect(row.conflicts).toEqual([])
+    expect(row.binding === null).toBe(runtime === 'web' && platform === 'linux')
+  } finally {
+    await uninstall()
+    await h.dispose()
+  }
+})
+
+it('follows links with the primary modifier of the shortcut registry platform', async () => {
+  for (const [platform, commandKey] of [['macos', true], ['windows', false], ['linux', false]] as const) {
+    const h = await mountPlugin({ platform })
+    try {
+      const face = h.entries.find(entry => entry.name === 'sidebar.right.pane.tab')!.inject('session' as SessionId) as TerminalInjected
+      expect(face.commandKey).toBe(commandKey)
+    } finally { await h.dispose() }
+  }
+})
+
+it('tells the terminal whether a side browser is installed and addresses files on the Session execution host', async () => {
+  const sessionId = 'session' as SessionId
+  let host: unknown = null
+  const faceOf = vi.fn(() => ({ getSnapshot: () => host }))
+  const sessions = { binding: vi.fn((id: SessionId) => id === sessionId ? { session: { projections: { faceOf } } } : undefined) }
+  const h = await mountPlugin({ sessions })
+  try {
+    const face = h.entries.find(entry => entry.name === 'sidebar.right.pane.tab')!.inject(sessionId) as TerminalInjected
+    expect(face.sidebarBrowser()).toBe(false)
+    const release = h.tabs.register({ id: 'browser-test', kind: 'browser', title: () => 'Browser' })
+    expect(face.sidebarBrowser()).toBe(true)
+    release()
+    expect(face.fileAddress('src/app.ts', '/workspace')).toBe(fileAddressFor(sessionId, '/workspace', 'src/app.ts'))
+    expect(faceOf).toHaveBeenCalledWith('workingDirectoryHost')
+    host = { id: 'ssh-1', cwd: '/srv/app' }
+    expect(face.fileAddress('/etc/hosts', undefined)).toBe(fileAddressFor(sessionId, undefined, '/etc/hosts', 'ssh-1'))
+    // A snapshot that names no host id reads as the Host itself.
+    for (const local of [undefined, 'ssh-1', { cwd: '/srv/app' }, { id: 7, cwd: '/srv/app' }]) {
+      host = local
+      expect(face.fileAddress('a/b.ts', '/w')).toBe(fileAddressFor(sessionId, '/w', 'a/b.ts'))
+    }
+    // A Session not open in this window has no known execution host, so its paths address nothing.
+    const other = h.entries.find(entry => entry.name === 'sidebar.right.pane.tab')!.inject('other' as SessionId) as TerminalInjected
+    expect(other.fileAddress('a/b.ts', '/w')).toBeUndefined()
+  } finally { await h.dispose() }
+})
+
+it('addresses no file when no Session service is present', async () => {
+  const h = await mountPlugin()
+  try {
+    const face = h.entries.find(entry => entry.name === 'sidebar.right.pane.tab')!.inject('session' as SessionId) as TerminalInjected
+    expect(face.fileAddress('a/b.ts', '/w')).toBeUndefined()
+  } finally { await h.dispose() }
 })

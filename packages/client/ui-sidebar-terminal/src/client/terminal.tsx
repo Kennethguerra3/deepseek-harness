@@ -1,29 +1,44 @@
 /** Sidebar terminal screen and connection recovery. */
-import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
+import { SearchAddon } from '@xterm/addon-search'
+import { WebLinksAddon } from '@xterm/addon-web-links'
 import { Button, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TerminalViewState, TerminalView } from '@deepseek-ai/dsh-api-terminal-controller/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar-browser/client'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
 import type { TerminalInjected } from './face.ts'
 import type {} from './locales.ts'
 import '@xterm/xterm/css/xterm.css'
 import css from './terminal.module.css'
 import { TerminalTheme } from './terminal-theme.ts'
 import { TerminalHandBack } from './TerminalHandBack.tsx'
+import { TerminalSearch } from './TerminalSearch.tsx'
 import { observeTerminalCursor } from './terminal-cursor.ts'
 import { observeImeCommits } from './terminal-ime.ts'
+import { fileLinkProvider, followsLink, isWebAddress } from './terminal-links.ts'
+import {
+  EMPTY_SEARCH, NO_RESULTS, SEARCH_LIMIT, searchTerminal,
+  type TerminalSearchDirection, type TerminalSearchQuery, type TerminalSearchResults,
+} from './terminal-search.ts'
 
 /** Standard sidebar owner share plus terminal model and localized copy. */
 export type TerminalBodyProps = PropsRuntime<'sidebar.right.pane.tab'> & PropsLocale<'sidebarTerminal'> & InjectFace<TerminalInjected>
 
 /**
- * Render the retained terminal with the application theme.
- * @param props - sidebar occurrence, model lookup and translated copy.
+ * Render the retained terminal with the application theme. Links in its output open beside it: a web address in the
+ * side browser, or in a new browser tab when no side browser is installed, and a file path in the side panel at the
+ * line it names, a relative path read against the terminal's starting directory. A file path opens nothing while the
+ * Session's execution host is unknown.
+ * @param props - sidebar occurrence, model lookup, link targets, find shortcut seat and translated copy.
  * @returns the terminal screen and any pending or exceptional state.
  */
-export function TerminalBody({ useTabInfo, useTerminal, useTheme, view, t }: TerminalBodyProps): ReactNode {
+export function TerminalBody({
+  useTabInfo, useTerminal, useTheme, view, sidebarBrowser, fileAddress, commandKey, registerFind, t,
+}: TerminalBodyProps): ReactNode {
   const { tab } = useTabInfo()
   const theme = useTheme(value => value)
   const model = view(tab.id)
@@ -34,6 +49,16 @@ export function TerminalBody({ useTabInfo, useTerminal, useTheme, view, t }: Ter
   }, [tab.actions])
   const connectTerminal = useCallback(() => { model.connect() }, [model])
   const refreshTerminal = useCallback((): void => { void model.refresh() }, [model])
+  const openUrl = useCallback((url: string): void => {
+    if (sidebarBrowser()) tab.actions.openTab('browser', { params: { url } })
+    else window.open(url, '_blank', 'noopener,noreferrer')
+  }, [sidebarBrowser, tab.actions])
+  const directory = state?.info?.cwd
+  const openFile = useCallback((path: string, line: number | undefined): void => {
+    const address = fileAddress(path, directory)
+    if (address !== undefined) tab.actions.openResource(address, line === undefined ? undefined : { params: { line } })
+  }, [fileAddress, directory, tab.actions])
+  const registerTabFind = useCallback((open: () => void) => registerFind(tab.id, open), [registerFind, tab.id])
   if (state === undefined) return null
   const newTerminal = <Button variant="primary" size={state.issue === 'missingTerminal' ? 'md' : 'sm'}
     icon={<span className={css.actionIcon} aria-hidden="true"><IconPlusOutlineRegular /></span>}
@@ -76,7 +101,8 @@ export function TerminalBody({ useTabInfo, useTerminal, useTheme, view, t }: Ter
         {ended && newTerminal}
       </div>}
       {returnable && <TerminalHandBack model={model} t={t} />}
-      {state.info !== undefined && <TerminalScreen state={state} model={model} visible={tab.visible} label={t('title')} theme={theme} />}
+      {state.info !== undefined && <TerminalScreen state={state} model={model} visible={tab.visible} label={t('title')} theme={theme}
+        belowHandBack={returnable} openUrl={openUrl} openFile={openFile} commandKey={commandKey} registerFind={registerTabFind} t={t} />}
       {error !== undefined && <p className={css.error} role="alert">{t('failed', { message: error })}</p>}
     </section>
   )
@@ -93,22 +119,44 @@ const INPUT_GESTURES = ['keydown', 'beforeinput', 'paste', 'compositionend', 'dr
 const FOCUS_REPORTS = new Set(['\x1b[I', '\x1b[O'])
 
 /* oxlint-disable typescript/no-non-null-assertion -- React sets the DOM ref, then these effects initialize and use the emulator. */
-function TerminalScreen({ state, model, visible, label, theme }: {
+/**
+ * The emulator, its find bar and its links. While the screen is visible it offers its find bar to the find shortcut:
+ * the first press opens the bar, later ones select its term. A plain term searches as it is typed; a regular
+ * expression runs only on Enter or the step buttons, so a half-typed or backtracking pattern does not run on every key.
+ * Links open only with the platform's primary modifier held, so a plain click still selects text.
+ */
+function TerminalScreen({
+  state, model, visible, label, theme, belowHandBack, openUrl, openFile, commandKey, registerFind, t,
+}: {
   state: TerminalViewState
   model: TerminalView
   visible: boolean
   label: string
   theme: ThemeSnapshot
-}): ReactNode {
+  /** The hand-back action holds the top-right corner, so the find bar floats below it. */
+  belowHandBack: boolean
+  openUrl: (url: string) => void
+  openFile: (path: string, line: number | undefined) => void
+  /** Whether links follow Command-click rather than Control-click. */
+  commandKey: boolean
+  /** Offer the find bar to the find shortcut; returns the withdrawal. */
+  registerFind: (open: () => void) => () => void
+} & PropsLocale<'sidebarTerminal'>): ReactNode {
   const element = useRef<HTMLDivElement>(null)
   const terminal = useRef<Terminal>(undefined)
   const fit = useRef<FitAddon>(undefined)
+  const finder = useRef<SearchAddon>(undefined)
+  const searchField = useRef<HTMLInputElement>(null)
   const colors = useRef<TerminalTheme>(undefined)
   const lastRevision = useRef(0)
+  const [searching, setSearching] = useState(false)
+  const [query, setQuery] = useState(EMPTY_SEARCH)
+  const [results, setResults] = useState<TerminalSearchResults>()
   const fontFamily = terminalFontFamily(theme.fontFamilies.terminal)
   const fontSize = theme.fontSizes.terminal
-  const current = useRef({ state, visible, fontFamily, fontSize })
-  current.current = { state, visible, fontFamily, fontSize }
+  const linkHint = t(commandKey ? 'link.hintMac' : 'link.hint')
+  const current = useRef({ state, visible, fontFamily, fontSize, query, commandKey, linkHint, openUrl, openFile })
+  current.current = { state, visible, fontFamily, fontSize, query, commandKey, linkHint, openUrl, openFile }
 
   useLayoutEffect(() => {
     const node = element.current!
@@ -118,17 +166,30 @@ function TerminalScreen({ state, model, visible, label, theme }: {
     })
     const addon = new FitAddon()
     xterm.loadAddon(addon)
+    const search = new SearchAddon({ highlightLimit: SEARCH_LIMIT })
+    xterm.loadAddon(search)
+    const follows = (event: MouseEvent): boolean => followsLink(event, current.current.commandKey)
+    const showHint = (): void => { node.title = current.current.linkHint }
+    const hideHint = (): void => { node.removeAttribute('title') }
+    xterm.loadAddon(new WebLinksAddon((event, uri) => {
+      if (follows(event) && isWebAddress(uri)) current.current.openUrl(uri)
+    }, { hover: showHint, leave: hideHint }))
     xterm.open(node)
+    const files = xterm.registerLinkProvider(fileLinkProvider(xterm, {
+      follows, hover: showHint, leave: hideHint, open: (path, line) => { current.current.openFile(path, line) },
+    }))
     const palette = new TerminalTheme(xterm)
     colors.current = palette
     const cursor = observeTerminalCursor(xterm, node, () => palette.cursor)
     xterm.textarea?.setAttribute('aria-label', label)
     const selectAll = (): void => { xterm.selectAll() }
+    const found = search.onDidChangeResults(({ resultIndex, resultCount }) => { setResults({ index: resultIndex, count: resultCount }) })
     const inputElement = xterm.textarea
     inputElement?.setAttribute('data-terminal-input', '')
     inputElement?.addEventListener('dsh-terminal-select-all', selectAll)
     terminal.current = xterm
     fit.current = addon
+    finder.current = search
     lastRevision.current = 0
     let gestureAt = Number.NEGATIVE_INFINITY
     const gesture = (): void => { gestureAt = performance.now() }
@@ -149,11 +210,14 @@ function TerminalScreen({ state, model, visible, label, theme }: {
       observer.disconnect()
       for (const type of INPUT_GESTURES) node.removeEventListener(type, gesture, { capture: true })
       input.dispose()
+      found.dispose()
+      files.dispose()
       cursor.dispose()
       palette.dispose()
       xterm.dispose()
       terminal.current = undefined
       fit.current = undefined
+      finder.current = undefined
     }
   }, [model])
 
@@ -197,7 +261,46 @@ function TerminalScreen({ state, model, visible, label, theme }: {
     terminal.current!.textarea?.setAttribute('aria-label', label)
   }, [label])
   useEffect(() => { if (visible && state.writable) terminal.current!.focus() }, [visible, state.writable])
-  return <div className={css.screen} ref={element} />
+
+  const runSearch = useCallback((next: TerminalSearchQuery, direction: TerminalSearchDirection, incremental: boolean): void => {
+    if (!searchTerminal(finder.current!, terminal.current!, next, direction, incremental)) setResults(NO_RESULTS)
+  }, [])
+  const openSearch = useCallback((): void => {
+    const field = searchField.current
+    if (field !== null) {
+      field.focus()
+      field.select()
+      return
+    }
+    setSearching(true)
+    // Reopening shows a plain term's matches again; a regular expression waits for Enter, as while typing.
+    const { query: last } = current.current
+    if (last.term !== '' && !last.regex) runSearch(last, 'next', true)
+  }, [runSearch])
+  useEffect(() => visible ? registerFind(openSearch) : undefined, [visible, registerFind, openSearch])
+  const changeQuery = useCallback((next: TerminalSearchQuery): void => {
+    // The addon compares options with the ones it just stored, so a changed option alone would keep the old highlights.
+    // A regular expression clears them too: the matches shown belong to a pattern that no longer runs.
+    if (next.regex || next.caseSensitive !== query.caseSensitive || next.regex !== query.regex) finder.current!.clearDecorations()
+    setQuery(next)
+    // A regular expression runs only on Enter: a half-typed pattern, or one that backtracks without end, would otherwise
+    // run over the whole scrollback on every key.
+    if (next.regex) setResults(undefined)
+    else runSearch(next, 'next', true)
+  }, [query, runSearch])
+  const findNext = useCallback(() => { runSearch(query, 'next', false) }, [query, runSearch])
+  const findPrevious = useCallback(() => { runSearch(query, 'previous', false) }, [query, runSearch])
+  const closeSearch = useCallback(() => {
+    setSearching(false)
+    setResults(undefined)
+    finder.current!.clearDecorations()
+    terminal.current!.focus()
+  }, [])
+  return <>
+    {searching && <TerminalSearch query={query} results={results} belowHandBack={belowHandBack} field={searchField}
+      onChange={changeQuery} onNext={findNext} onPrevious={findPrevious} onClose={closeSearch} t={t} />}
+    <div className={css.screen} ref={element} />
+  </>
 }
 /* oxlint-enable typescript/no-non-null-assertion */
 

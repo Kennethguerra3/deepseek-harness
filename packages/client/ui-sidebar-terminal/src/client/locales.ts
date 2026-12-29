@@ -10,6 +10,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 /** Simplified Chinese terminal copy. */
 export const zh = {
   'shortcut.noSession': '请先选择会话',
+  'shortcut.noTerminal': '请先显示终端', 'shortcut.closeDialog': '请先关闭对话框',
   recoveryFailed: '恢复终端失败：{message}', retryRecovery: '重试恢复终端',
   shell: '选择 Shell', shellLoading: '正在读取 Shell…', shellEmpty: '没有可用的 Shell', description: '在会话工作区运行命令',
   title: '终端', new: '新建终端', loading: '正在读取终端环境…', creating: '正在启动…',
@@ -31,11 +32,19 @@ export const zh = {
   'handBack.confirmTitle': '把终端交还给 Agent？',
   'handBack.confirmBody': '终端里可能有程序正在运行。交还后，Agent 的输入会直接发给它。',
   'handBack.cancel': '取消', 'handBack.close': '关闭',
+  'search.title': '在终端中查找', 'search.placeholder': '查找',
+  'search.previous': '上一个匹配项', 'search.next': '下一个匹配项', 'search.close': '关闭查找',
+  'search.matchCase': '区分大小写', 'search.matchCaseGlyph': 'Aa',
+  'search.regex': '使用正则表达式', 'search.regexGlyph': '.*',
+  'search.count': '第 {current} 项，共 {total} 项', 'search.noResults': '无结果',
+  'search.pending': '按 Enter 键搜索',
+  'link.hint': '按住 Ctrl 单击以打开', 'link.hintMac': '按住 ⌘ 单击以打开',
 } satisfies Record<string, string>
 
 /** English terminal copy. */
 export const en = {
   'shortcut.noSession': 'Select a session first',
+  'shortcut.noTerminal': 'Show a terminal first', 'shortcut.closeDialog': 'Close the dialog first',
   recoveryFailed: 'Terminal recovery failed: {message}', retryRecovery: 'Retry terminal recovery',
   shell: 'Choose shell', shellLoading: 'Loading shells…', shellEmpty: 'No shells available', description: 'Run commands in the Session workspace',
   title: 'Terminal', new: 'New terminal', loading: 'Reading terminal environment…', creating: 'Starting…',
@@ -57,11 +66,19 @@ export const en = {
   'handBack.confirmTitle': 'Hand this terminal back to the agent?',
   'handBack.confirmBody': "A program may be running in this terminal. After you hand it back, the agent's input goes straight to that program.",
   'handBack.cancel': 'Cancel', 'handBack.close': 'Close',
+  'search.title': 'Find in terminal', 'search.placeholder': 'Find',
+  'search.previous': 'Previous match', 'search.next': 'Next match', 'search.close': 'Close search',
+  'search.matchCase': 'Match case', 'search.matchCaseGlyph': 'Aa',
+  'search.regex': 'Use regular expression', 'search.regexGlyph': '.*',
+  'search.count': '{current} of {total}', 'search.noResults': 'No results',
+  'search.pending': 'Press Enter to search',
+  'link.hint': 'Ctrl+click to open', 'link.hintMac': '⌘+click to open',
 } satisfies Record<keyof typeof zh, string>
 
 /** Japanese copy, checked against the English keys. */
 export const ja = {
   'shortcut.noSession': '先にセッションを選択してください',
+  'shortcut.noTerminal': '先にターミナルを表示してください', 'shortcut.closeDialog': '先にダイアログを閉じてください',
   'recoveryFailed': 'ターミナルの復元に失敗しました: {message}',
   'retryRecovery': 'ターミナルの復元を再試行',
   'shell': 'シェルを選択',
@@ -98,11 +115,19 @@ export const ja = {
   'handBack.confirmTitle': 'このターミナルをエージェントに戻しますか？',
   'handBack.confirmBody': 'このターミナルでプログラムが実行中の可能性があります。戻すと、エージェントの入力はそのプログラムに直接送られます。',
   'handBack.cancel': 'キャンセル', 'handBack.close': '閉じる',
+  'search.title': 'ターミナル内を検索', 'search.placeholder': '検索',
+  'search.previous': '前の一致', 'search.next': '次の一致', 'search.close': '検索を閉じる',
+  'search.matchCase': '大文字と小文字を区別', 'search.matchCaseGlyph': 'Aa',
+  'search.regex': '正規表現を使用', 'search.regexGlyph': '.*',
+  'search.count': '{current} / {total} 件', 'search.noResults': '結果なし',
+  'search.pending': 'Enter キーで検索',
+  'link.hint': 'Ctrl+クリックで開く', 'link.hintMac': '⌘+クリックで開く',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
   'shortcut.noSession': 'Seleccione una sesión primero',
+  'shortcut.noTerminal': 'Muestre primero un terminal', 'shortcut.closeDialog': 'Cierre primero el cuadro de diálogo',
   recoveryFailed: 'Falló la recuperación del terminal: {message}', retryRecovery: 'Reintentar la recuperación del terminal',
   shell: 'Elige concha', shellLoading: 'Cargando proyectiles…', shellEmpty: 'No hay conchas disponibles', description: 'Ejecutar comandos en el espacio de trabajo de sesión',
   title: 'terminales', new: 'Nueva terminal', loading: 'Entorno de terminal de lectura...', creating: 'Empezando…',
@@ -124,11 +149,19 @@ export const es = {
   'handBack.confirmTitle': '¿Devolver este terminal al agente?',
   'handBack.confirmBody': 'Puede que haya un programa en ejecución en este terminal. Al devolverlo, lo que escriba el agente irá directamente a ese programa.',
   'handBack.cancel': 'Cancelar', 'handBack.close': 'Cerrar',
+  'search.title': 'Buscar en el terminal', 'search.placeholder': 'Buscar',
+  'search.previous': 'Coincidencia anterior', 'search.next': 'Coincidencia siguiente', 'search.close': 'Cerrar búsqueda',
+  'search.matchCase': 'Coincidir mayúsculas y minúsculas', 'search.matchCaseGlyph': 'Aa',
+  'search.regex': 'Usar expresión regular', 'search.regexGlyph': '.*',
+  'search.count': '{current} de {total}', 'search.noResults': 'Sin resultados',
+  'search.pending': 'Pulse Intro para buscar',
+  'link.hint': 'Ctrl+clic para abrir', 'link.hintMac': '⌘+clic para abrir',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
   'shortcut.noSession': "Sélectionnez d'abord une session",
+  'shortcut.noTerminal': "Affichez d'abord un terminal", 'shortcut.closeDialog': "Fermez d'abord la boîte de dialogue",
   recoveryFailed: 'Échec de la récupération du terminal : {message}', retryRecovery: 'Réessayez la récupération du terminal',
   shell: 'Choisissez la coque', shellLoading: 'Chargement des obus…', shellEmpty: 'Aucune coquille disponible', description: 'Exécuter des commandes dans l’espace de travail de la session',
   title: 'Borne', new: 'Nouvelle borne', loading: 'Environnement du terminal de lecture…', creating: 'Commencer…',
@@ -150,11 +183,19 @@ export const fr = {
   'handBack.confirmTitle': 'Rendre ce terminal à l’agent ?',
   'handBack.confirmBody': 'Un programme est peut-être en cours d’exécution dans ce terminal. Une fois le terminal rendu, la saisie de l’agent ira directement à ce programme.',
   'handBack.cancel': 'Annuler', 'handBack.close': 'Fermer',
+  'search.title': 'Rechercher dans le terminal', 'search.placeholder': 'Rechercher',
+  'search.previous': 'Occurrence précédente', 'search.next': 'Occurrence suivante', 'search.close': 'Fermer la recherche',
+  'search.matchCase': 'Respecter la casse', 'search.matchCaseGlyph': 'Aa',
+  'search.regex': 'Utiliser une expression régulière', 'search.regexGlyph': '.*',
+  'search.count': '{current} sur {total}', 'search.noResults': 'Aucun résultat',
+  'search.pending': 'Appuyez sur Entrée pour rechercher',
+  'link.hint': 'Ctrl+clic pour ouvrir', 'link.hintMac': '⌘+clic pour ouvrir',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
 export const de = {
   'shortcut.noSession': 'Wählen Sie zunächst eine Sitzung aus',
+  'shortcut.noTerminal': 'Zeigen Sie zunächst ein Terminal an', 'shortcut.closeDialog': 'Schließen Sie zunächst den Dialog',
   recoveryFailed: 'Terminalwiederherstellung fehlgeschlagen: {message}', retryRecovery: 'Versuchen Sie die Terminalwiederherstellung erneut',
   shell: 'Wählen Sie Shell', shellLoading: 'Granaten werden geladen…', shellEmpty: 'Keine Muscheln verfügbar', description: 'Führen Sie Befehle im Sitzungsarbeitsbereich aus',
   title: 'Terminal', new: 'Neues Terminal', loading: 'Terminalumgebung lesen…', creating: 'Beginnend mit …',
@@ -176,11 +217,19 @@ export const de = {
   'handBack.confirmTitle': 'Dieses Terminal an den Agenten zurückgeben?',
   'handBack.confirmBody': 'In diesem Terminal läuft möglicherweise ein Programm. Nach der Rückgabe gehen die Eingaben des Agenten direkt an dieses Programm.',
   'handBack.cancel': 'Abbrechen', 'handBack.close': 'Schließen',
+  'search.title': 'Im Terminal suchen', 'search.placeholder': 'Suchen',
+  'search.previous': 'Vorheriger Treffer', 'search.next': 'Nächster Treffer', 'search.close': 'Suche schließen',
+  'search.matchCase': 'Groß- und Kleinschreibung beachten', 'search.matchCaseGlyph': 'Aa',
+  'search.regex': 'Regulären Ausdruck verwenden', 'search.regexGlyph': '.*',
+  'search.count': '{current} von {total}', 'search.noResults': 'Keine Ergebnisse',
+  'search.pending': 'Zum Suchen Eingabetaste drücken',
+  'link.hint': 'Strg+Klick zum Öffnen', 'link.hintMac': '⌘+Klick zum Öffnen',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
   'shortcut.noSession': 'Сначала выберите сессию',
+  'shortcut.noTerminal': 'Сначала откройте терминал', 'shortcut.closeDialog': 'Сначала закройте диалоговое окно',
   recoveryFailed: 'Восстановление терминала не удалось: {message}', retryRecovery: 'Повторить попытку восстановления терминала',
   shell: 'Выбрать оболочку', shellLoading: 'Загрузка оболочек…', shellEmpty: 'Нет доступных оболочек', description: 'Запуск команд в рабочем пространстве сессии',
   title: 'Терминал', new: 'Новый терминал', loading: 'Чтение среды терминала…', creating: 'Запуск…',
@@ -202,11 +251,19 @@ export const ru = {
   'handBack.confirmTitle': 'Вернуть этот терминал агенту?',
   'handBack.confirmBody': 'Возможно, в этом терминале выполняется программа. После возврата ввод агента будет поступать прямо в неё.',
   'handBack.cancel': 'Отмена', 'handBack.close': 'Закрыть',
+  'search.title': 'Найти в терминале', 'search.placeholder': 'Найти',
+  'search.previous': 'Предыдущее совпадение', 'search.next': 'Следующее совпадение', 'search.close': 'Закрыть поиск',
+  'search.matchCase': 'С учётом регистра', 'search.matchCaseGlyph': 'Aa',
+  'search.regex': 'Использовать регулярное выражение', 'search.regexGlyph': '.*',
+  'search.count': '{current} из {total}', 'search.noResults': 'Нет результатов',
+  'search.pending': 'Нажмите Enter для поиска',
+  'link.hint': 'Ctrl+щелчок, чтобы открыть', 'link.hintMac': '⌘+щелчок, чтобы открыть',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
   'shortcut.noSession': 'Selecione uma sessão primeiro',
+  'shortcut.noTerminal': 'Mostre um terminal primeiro', 'shortcut.closeDialog': 'Feche a caixa de diálogo primeiro',
   recoveryFailed: 'Falha na recuperação do terminal: {message}', retryRecovery: 'Tentar novamente a recuperação do terminal',
   shell: 'Escolha a concha', shellLoading: 'Carregando conchas…', shellEmpty: 'Não há conchas disponíveis', description: 'Execute comandos no espaço de trabalho Sessão',
   title: 'Terminais', new: 'Novo terminal', loading: 'Lendo o ambiente do terminal…', creating: 'Começando…',
@@ -228,4 +285,11 @@ export const pt = {
   'handBack.confirmTitle': 'Devolver este terminal ao agente?',
   'handBack.confirmBody': 'Pode haver um programa em execução neste terminal. Depois de devolvê-lo, o que o agente digitar irá diretamente para esse programa.',
   'handBack.cancel': 'Cancelar', 'handBack.close': 'Fechar',
+  'search.title': 'Localizar no terminal', 'search.placeholder': 'Localizar',
+  'search.previous': 'Correspondência anterior', 'search.next': 'Próxima correspondência', 'search.close': 'Fechar pesquisa',
+  'search.matchCase': 'Diferenciar maiúsculas de minúsculas', 'search.matchCaseGlyph': 'Aa',
+  'search.regex': 'Usar expressão regular', 'search.regexGlyph': '.*',
+  'search.count': '{current} de {total}', 'search.noResults': 'Nenhum resultado',
+  'search.pending': 'Pressione Enter para pesquisar',
+  'link.hint': 'Ctrl+clique para abrir', 'link.hintMac': '⌘+clique para abrir',
 } satisfies Record<keyof typeof en, string>
