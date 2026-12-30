@@ -53,7 +53,10 @@ The provider registers inside an optional `ctx.inject`, so it also loads in a co
 
 ```ts
 import type { Context } from '@deepseek-ai/cordis'
-import type { AgentCliAccountHandle } from '@deepseek-ai/dsh-agent-accounts'
+import type { AgentCliAccountHandle, AgentCliAccountProvider } from '@deepseek-ai/dsh-agent-accounts'
+
+// The provider's own account class; the contract follows this example.
+declare const VendorAccount: new () => AgentCliAccountProvider
 
 export function apply(ctx: Context): void {
   let account: AgentCliAccountHandle | undefined

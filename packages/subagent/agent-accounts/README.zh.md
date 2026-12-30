@@ -53,7 +53,10 @@ CLI 自己让用户登录并保管凭据、dsh 只能询问它是否已登录的
 
 ```ts
 import type { Context } from '@deepseek-ai/cordis'
-import type { AgentCliAccountHandle } from '@deepseek-ai/dsh-agent-accounts'
+import type { AgentCliAccountHandle, AgentCliAccountProvider } from '@deepseek-ai/dsh-agent-accounts'
+
+// The provider's own account class; the contract follows this example.
+declare const VendorAccount: new () => AgentCliAccountProvider
 
 export function apply(ctx: Context): void {
   let account: AgentCliAccountHandle | undefined
