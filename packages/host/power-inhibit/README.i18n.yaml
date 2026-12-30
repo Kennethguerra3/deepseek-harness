@@ -1,0 +1,49 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/host/power-inhibit/README.md
+/:
+  en: e029e07779e57b61
+  zh: a6467a3356169b55
+/deepseek-ai-dsh-power-inhibit:
+  en: 94c1b54549331d31
+  zh: f4a5d42cce527410
+/deepseek-ai-dsh-power-inhibit/summary:
+  en: 418d692c15073118
+  zh: b78a0be6a7815631
+/deepseek-ai-dsh-power-inhibit/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-power-inhibit/use-this-package:
+  en: 6ce2a5ccdbea6564
+  zh: acc584417c26e189
+/deepseek-ai-dsh-power-inhibit/use-this-package/when-to-choose-it:
+  en: 37d4f14a8d22082f
+  zh: ab9f1d89231e3e85
+/deepseek-ai-dsh-power-inhibit/use-this-package/minimal-configuration:
+  en: 3f2851610ff33537
+  zh: 3bf68c4ad6e2bd91
+/deepseek-ai-dsh-power-inhibit/use-this-package/what-the-states-mean:
+  en: 63fb9b9f9262be19
+  zh: 8323b702ecbc84ff
+/deepseek-ai-dsh-power-inhibit/use-this-package/observable-failures:
+  en: 53ae6cb82f9823f7
+  zh: 086539457ceb25e7
+/deepseek-ai-dsh-power-inhibit/understand-the-implementation:
+  en: 22e8df8b2fdd4c57
+  zh: f6621fc5f00aef6c
+/deepseek-ai-dsh-power-inhibit/further-exploration:
+  en: ce5375f4b778fab1
+  zh: c12af075867e49ad
+/deepseek-ai-dsh-power-inhibit/model-experience:
+  en: c4ebe744d428d051
+  zh: 96c19f29f040ea8d
+/deepseek-ai-dsh-power-inhibit/model-experience/kv-cache-effect:
+  en: ca75c51c89c2c9b0
+  zh: 47e8697f40a65eaa
+/deepseek-ai-dsh-power-inhibit/known-limitations-and-deferred-work:
+  en: 8f0fa7b5ddeb07cd
+  zh: 6fa9ba9c61d30f76
+/deepseek-ai-dsh-power-inhibit/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98

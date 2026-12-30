@@ -52,6 +52,41 @@ Global model selection API over the LLM registry and the configured Agent defaul
 
 Source: [`packages/api/settings-controller/src/models.ts`](../../packages/api/settings-controller/src/models.ts)
 
+<a id="ctxpowerinhibit--powerinhibit"></a>
+
+### `ctx.powerInhibit` — `PowerInhibit`
+
+Takes one hold while any agent runs and waits for no person, and releases it when every agent is idle or waiting, when the setting turns off, or when the plugin stops. A failed hold never stops a session.
+
+```ts cordis-catalog
+/**
+ * Register the platform backend; only one may be registered at a time.
+ * @param backend - mechanism that takes and releases holds.
+ * @returns disposer that releases a hold the backend took and unregisters it; register it as an effect.
+ * @throws PowerInhibitError with `POWER_INHIBIT_BACKEND_DUPLICATE` when another backend is registered.
+ */
+registerBackend(backend: PowerInhibitBackend): () => Promise<void>
+```
+
+Source: [`packages/host/power-inhibit/src/index.ts`](../../packages/host/power-inhibit/src/index.ts)
+
+<a id="ctxpowerinhibitui--powerinhibitui"></a>
+
+### `ctx.powerInhibitUi` — `PowerInhibitUi`
+
+Streams the sleep hold state to each browser that shows the settings row.
+
+```ts cordis-catalog
+/**
+ * Follow the sleep hold state: the current state first, then each change.
+ * @param signal - follower lifetime.
+ * @returns states until the follower leaves or the service stops.
+ */
+@Remote({ mode: 'stream' }) async *follow(signal: AbortSignal): AsyncIterable<PowerInhibitState>
+```
+
+Source: [`packages/client/ui-settings-power/src/index.ts`](../../packages/client/ui-settings-power/src/index.ts)
+
 <a id="ctxsettings--settingsforms"></a>
 
 ### `ctx.settings` — `SettingsForms`
@@ -159,6 +194,27 @@ Host service backing the generated `ctx.remote.settings` namespace. Every remote
 ```
 
 Source: [`packages/api/settings-controller/src/index.ts`](../../packages/api/settings-controller/src/index.ts)
+
+<a id="power-inhibit-events"></a>
+
+### `power-inhibit/*` events
+
+<a id="power-inhibitstate--emit"></a>
+
+#### `power-inhibit/state` — emit
+
+The sleep hold state changed.
+
+```ts cordis-catalog
+/**
+ * The sleep hold state changed.
+ * @param state - the state just entered.
+ * @mode emit
+ */
+'power-inhibit/state'(state: PowerInhibitState): void
+```
+
+Source: [`packages/host/power-inhibit/src/index.ts`](../../packages/host/power-inhibit/src/index.ts)
 
 <a id="settings-events"></a>
 

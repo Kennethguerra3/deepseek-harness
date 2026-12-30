@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Manter o computador ativo",
+    "description": "Impede que o computador onde o dsh roda entre em suspensão automática enquanto uma sessão estiver em execução. Desativado por padrão; a tela ainda pode desligar."
+  }
+}

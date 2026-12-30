@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Механизмы запрета сна",
+    "description": "Запрещает спящий режим через запрос питания Windows, caffeinate в macOS или systemd-inhibit в Linux для настройки «Не давать компьютеру засыпать»."
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Mechanismen gegen den Ruhezustand",
+    "description": "Verhindert den Ruhezustand mit einer Windows-Energieanforderung, caffeinate unter macOS oder systemd-inhibit unter Linux, für die Einstellung Computer wach halten."
+  }
+}

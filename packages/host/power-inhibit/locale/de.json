@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Computer wach halten",
+    "description": "Verhindert den automatischen Ruhezustand des Computers, auf dem dsh läuft, solange eine Sitzung läuft. Standardmäßig aus; der Bildschirm kann sich trotzdem ausschalten."
+  }
+}

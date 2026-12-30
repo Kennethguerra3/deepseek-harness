@@ -1,5 +1,5 @@
 ---
-description: "Low-level Win32 process primitives for maintainers implementing or debugging the Windows ACL sandbox and ordinary subprocess Job runner."
+description: "Low-level Win32 process and power-request primitives for maintainers implementing or debugging the Windows ACL sandbox, the ordinary subprocess Job runner, and sleep prevention."
 kind: "package-library"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This low-level Win32 process library is consumed by the Windows ACL sandbox and the ordinary subprocess Job runner. It owns the repository's one Koffi binding table for reusable process, stdio, and Job Object operations; it is not a Cordis service and does not choose sandbox policy or public child behavior. Read this page when maintaining either native process path or checking its handle-lifetime limits.
+This low-level Win32 process library is consumed by the Windows ACL sandbox, the ordinary subprocess Job runner, and the native sleep-prevention backend. It owns the repository's one Koffi binding table for reusable process, stdio, Job Object, and power-request operations; it is not a Cordis service and does not choose sandbox policy or public child behavior. Read this page when maintaining either native process path or checking its handle-lifetime limits.
 
 ## Table of Contents
 
@@ -30,6 +30,7 @@ This low-level Win32 process library is consumed by the Windows ACL sandbox and 
 - **Inherited-stdio Job primitive** — `spawnInheritedJobProcess()` creates one kill-on-close Job, temporarily marks the current stdio handles inheritable, creates the restricted child suspended, assigns it to the Job, and then resumes its initial thread. Target code cannot run before Job assignment; controlled assignment or resume failures terminate the suspended child or close the assigned Job before releasing every owned handle.
 - **Ordinary Job runner primitive** — `CurrentTokenProcessSpawnOptions` requires a resolved `applicationName`, the complete target environment, and three runner CRT descriptors dedicated to target stdin, stdout, and stderr. `spawnCurrentTokenJobProcess()` maps those descriptors to OS handles through Node's exported `uv_get_osfhandle()`, rejects invalid results, temporarily marks the handles inheritable, and passes them through `STARTF_USESTDHANDLES`. It sends a sorted UTF-16LE environment block with `CREATE_UNICODE_ENVIRONMENT`, creates the target suspended through `CreateProcessW`, assigns it to an unnamed kill-on-close Job, and resumes it only after assignment. Both Job primitives set `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK`, so a child created with `CREATE_BREAKAWAY_FROM_JOB` can leave the Job; ordinary descendants still inherit it. The original command-line argv entry remains unchanged, and the runner can close its carrier descriptors without touching Node's own standard streams.
 - **Ordinary settlement operations** — `pollProcessExit()` publishes direct exit separately, while `isJobEmpty()` reads `QueryInformationJobObject(JobObjectBasicAccountingInformation)` until `ActiveProcesses` reaches zero. Checked Job termination and handle closure keep the runner as the only native owner.
+- **System-required power request** — `createSystemRequiredRequest()` calls `PowerCreateRequest` with a simple reason string and `PowerSetRequest(PowerRequestSystemRequired)`, which keeps Windows out of automatic sleep while the display can still turn off. A failed set closes the new handle before throwing. `releaseSystemRequiredRequest()` clears the request and always closes its handle; closing alone also ends the request. `loadPowerRequestBindings()` adds the three calls to the shared table and asserts the 32-byte `REASON_CONTEXT` layout.
 - **Explicit settlement ownership** — `waitForProcessExit()` waits and closes a sandbox process handle; ordinary runner process polling, Job accounting, and checked Job termination/closure remain separate operations. `drainPipe()` reuses one native count slot while draining, frees it, and closes the pipe read handle. Each caller owns its result composition and returned handles.
 
 Process creation sets `STARTF_USESHOWWINDOW` with `SW_HIDE` before target code runs. It preserves console inheritance and does not add `CREATE_NO_WINDOW` or `CREATE_NEW_CONSOLE`, which can fail DLL initialization under the restricted token. Existing parent console windows are not hidden.
@@ -47,7 +48,7 @@ The process, stdio, and Job constants plus selected structure sizes and offsets 
 g++ -std=c++20 -municode -O2 -o abi-probe.exe verify/abi-probe.cpp && ./abi-probe.exe
 ```
 
-The Koffi `STARTUPINFOW` and `PROCESS_INFORMATION` definitions also assert their 64-bit sizes at module load. The probe additionally fixes pointer and handle widths, the Unicode-environment flag, and the basic Job accounting record size and `ActiveProcesses` offset used to determine quiescence; it remains the evidence for the other recorded offsets and constants.
+The Koffi `STARTUPINFOW` and `PROCESS_INFORMATION` definitions also assert their 64-bit sizes at module load. The probe additionally fixes pointer and handle widths, the Unicode-environment flag, the basic Job accounting record size and `ActiveProcesses` offset used to determine quiescence, and the `REASON_CONTEXT` size, union offset, and power-request constants; it remains the evidence for the other recorded offsets and constants.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -75,6 +76,7 @@ The package contributes no stable request prefix, so it does not invalidate mode
 - **Restricted-token null environment** — the `CreateProcessAsUserW` sandbox primitives pass a null environment block and establish changes through `SetEnvironmentVariableW` first because an explicit block through Koffi fails with `ERROR_INVALID_PARAMETER`. The ordinary `CreateProcessW` runner instead requires a complete target environment and passes a sorted, double-NUL-terminated UTF-16LE block, including `=X:` drive entries, without mutating its own environment.
 - **No standalone process API** — the package exposes the operations current sandbox and ordinary-runner consumers need, but it does not own Node streams, public handles, output policy, cancellation, or durable state.
 - **Create-to-assignment interruption** — the target starts suspended and cannot execute before Job assignment, but an external termination of the runner in the narrow interval between process creation and assignment can leave the suspended target behind. The package does not claim atomic Job attachment.
+- **Power requests need no privilege but are visible to administrators only** — `powercfg /requests` lists the request under its reason string, but that command requires an elevated prompt. A process that exits without releasing loses the request with its handle.
 - **Header evidence is architecture-specific** — the committed ABI probe and layout constants cover the repository's current 64-bit Windows targets. A new pointer width or incompatible Windows ABI requires updating the probe before support is claimed.
 
 

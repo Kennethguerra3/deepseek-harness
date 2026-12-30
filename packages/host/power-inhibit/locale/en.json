@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Keep the computer awake",
+    "description": "Keeps the computer where dsh runs out of automatic sleep while a session is running. Off by default; the screen can still turn off."
+  }
+}

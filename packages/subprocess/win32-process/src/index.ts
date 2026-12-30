@@ -1,4 +1,4 @@
-/** Shared low-level Win32 process, stdio, and Job Object primitives. */
+/** Shared low-level Win32 process, stdio, Job Object, and power-request primitives. */
 
 export { ERROR_INSUFFICIENT_BUFFER } from './abi.ts'
 export * from './errors.ts'
@@ -18,6 +18,12 @@ export type {
   NativePtr,
   Win32ProcessBindings,
 } from './ffi.ts'
+export {
+  createSystemRequiredRequest,
+  loadPowerRequestBindings,
+  releaseSystemRequiredRequest,
+} from './power.ts'
+export type { PowerRequestBindings, PowerRequestContext } from './power.ts'
 export {
   closeHandleChecked,
   drainPipe,

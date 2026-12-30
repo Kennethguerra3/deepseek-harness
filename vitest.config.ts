@@ -234,6 +234,7 @@ const cuaRemoteBuild = fileURLToPath(new URL('./packages/computer-use/cua/lib/ty
 const appCastRemoteBuild = fileURLToPath(new URL('./packages/computer-use/app-cast/lib/typert.remote-client.js', import.meta.url))
 const frameForwardingRemoteBuild = fileURLToPath(new URL('./packages/shared-texture/frame-forwarding/lib/typert.remote-client.js', import.meta.url))
 const worktreeUiRemoteBuild = fileURLToPath(new URL('./packages/experimental/client-ui-worktree/lib/typert.remote-client.js', import.meta.url))
+const powerUiRemoteBuild = fileURLToPath(new URL('./packages/client/ui-settings-power/lib/typert.remote-client.js', import.meta.url))
 const generatedRemoteAliases = {
   ...existsSync(hmrRemoteBuild) ? {} : {
     '@deepseek-ai/dsh-client-hmr/remote': fileURLToPath(new URL('./packages/client/hmr/tests/generated-remote-stub.ts', import.meta.url)),
@@ -267,6 +268,9 @@ const generatedRemoteAliases = {
   },
   ...existsSync(worktreeUiRemoteBuild) ? {} : {
     '@deepseek-ai/dsh-client-ui-worktree/remote': fileURLToPath(new URL('./packages/experimental/client-ui-worktree/tests/generated-remote-stub.ts', import.meta.url)),
+  },
+  ...existsSync(powerUiRemoteBuild) ? {} : {
+    '@deepseek-ai/dsh-client-ui-settings-power/remote': fileURLToPath(new URL('./packages/client/ui-settings-power/tests/generated-remote-stub.ts', import.meta.url)),
   },
 }
 const testingAliases = { ...claudeCodeTestingAliases, ...generatedRemoteAliases }

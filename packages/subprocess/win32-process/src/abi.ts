@@ -52,3 +52,15 @@ export const JOBOBJECT_EXTENDED_LIMIT_FLAGS_OFFSET = 16
 export const STARTUPINFOW_SIZE = 104
 /** x64 PROCESS_INFORMATION byte size verified by the native probe. */
 export const PROCESS_INFORMATION_SIZE = 24
+/** REASON_CONTEXT version accepted by PowerCreateRequest. */
+export const POWER_REQUEST_CONTEXT_VERSION = 0
+/** REASON_CONTEXT flag selecting the SimpleReasonString union member. */
+export const POWER_REQUEST_CONTEXT_SIMPLE_STRING = 0x1
+/** POWER_REQUEST_TYPE that keeps the system out of automatic sleep without holding the display on. */
+export const PowerRequestSystemRequired = 1
+/** Pointer-width INVALID_HANDLE_VALUE returned by PowerCreateRequest on failure. */
+export const INVALID_HANDLE_VALUE = 0xFFFFFFFFFFFFFFFFn
+/** x64 REASON_CONTEXT byte size verified by the native probe. */
+export const REASON_CONTEXT_SIZE = 32
+/** Byte offset of the Reason union in REASON_CONTEXT. */
+export const REASON_CONTEXT_REASON_OFFSET = 8

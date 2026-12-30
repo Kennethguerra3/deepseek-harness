@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "阻止睡眠的系统后端",
+    "description": "为“保持电脑唤醒”设置提供阻止睡眠的方式：Windows 电源请求、macOS 上的 caffeinate 或 Linux 上的 systemd-inhibit。"
+  }
+}

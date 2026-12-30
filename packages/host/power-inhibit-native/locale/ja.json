@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "スリープ防止のバックエンド",
+    "description": "「コンピューターをスリープさせない」設定のために、Windows の電源要求、macOS の caffeinate、Linux の systemd-inhibit でスリープを防ぎます。"
+  }
+}

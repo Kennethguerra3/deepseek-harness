@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Sleep prevention backends",
+    "description": "Prevents sleep with a Windows power request, caffeinate on macOS, or systemd-inhibit on Linux, for the Keep the computer awake setting."
+  }
+}

@@ -41,6 +41,11 @@ int wmain()
   P((int)JobObjectExtendedLimitInformation);
   P(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE);
   P(JOB_OBJECT_LIMIT_BREAKAWAY_OK);
+  P(sizeof(REASON_CONTEXT));
+  P(offsetof(REASON_CONTEXT, Reason));
+  P(POWER_REQUEST_CONTEXT_VERSION);
+  P(POWER_REQUEST_CONTEXT_SIMPLE_STRING);
+  P((int)PowerRequestSystemRequired);
 
   static_assert(sizeof(STARTUPINFOW) == 104, "STARTUPINFOW size");
   static_assert(sizeof(PROCESS_INFORMATION) == 24, "PROCESS_INFORMATION size");
@@ -60,6 +65,11 @@ int wmain()
   static_assert(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE == 0x2000, "kill on job close flag");
   static_assert(JOB_OBJECT_LIMIT_BREAKAWAY_OK == 0x800, "breakaway ok flag");
   static_assert(JobObjectExtendedLimitInformation == 9, "extended limit class");
+  static_assert(sizeof(REASON_CONTEXT) == 32, "REASON_CONTEXT size");
+  static_assert(offsetof(REASON_CONTEXT, Reason) == 8, "REASON_CONTEXT Reason offset");
+  static_assert(POWER_REQUEST_CONTEXT_VERSION == 0, "power request context version");
+  static_assert(POWER_REQUEST_CONTEXT_SIMPLE_STRING == 0x1, "simple reason string flag");
+  static_assert(PowerRequestSystemRequired == 1, "system-required power request");
   printf("\nstatic_asserts passed\n");
   return 0;
 }

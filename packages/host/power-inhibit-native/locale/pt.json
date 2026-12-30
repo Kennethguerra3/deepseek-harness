@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Mecanismos para impedir a suspensão",
+    "description": "Impede a suspensão com uma solicitação de energia do Windows, caffeinate no macOS ou systemd-inhibit no Linux, para a configuração Manter o computador ativo."
+  }
+}

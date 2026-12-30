@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Mécanismes contre la mise en veille",
+    "description": "Empêche la mise en veille avec une requête d'alimentation Windows, caffeinate sur macOS ou systemd-inhibit sur Linux, pour le réglage Empêcher la mise en veille de l'ordinateur."
+  }
+}

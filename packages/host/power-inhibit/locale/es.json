@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Mantener el equipo despierto",
+    "description": "Mientras hay una sesión corriendo, impide que el equipo donde corre dsh se suspenda automáticamente. Apagado por defecto; la pantalla puede apagarse igualmente."
+  }
+}

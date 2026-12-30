@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Mecanismos para impedir la suspensión",
+    "description": "Impide la suspensión con una petición de energía de Windows, caffeinate en macOS o systemd-inhibit en Linux, para el ajuste Mantener el equipo despierto."
+  }
+}

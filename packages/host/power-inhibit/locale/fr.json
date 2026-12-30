@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Empêcher la mise en veille de l'ordinateur",
+    "description": "Empêche la mise en veille automatique de l'ordinateur sur lequel tourne dsh pendant qu'une session s'exécute. Désactivé par défaut ; l'écran peut quand même s'éteindre."
+  }
+}
