@@ -150,6 +150,24 @@ Pi-ai 的 `input` 接受 `text` 和 `image`，且只作用于该模型。显式�
 
 可选插件 **Claude Code（订阅）** 通过本机已登录的 Claude Code CLI 发送每个请求，因此请求计入该 Claude 订阅，而不是 API key。DeepSeek Harness 不读取登录信息本身。先在终端运行一次 `claude auth login`，在**插件**页启用该插件，然后在模型选择器的 **Claude Code (subscription)** 下选择模型。模型页不为它提供编辑器：模型由 CLI 列出。这些模型只接受文本，每个请求启动一个 CLI 进程。配置与限制见 [Claude Code 提供方参考](../../../packages/llm/llm-claude-code/README.zh.md)。
 
+<a id="coding-plans-with-a-key"></a>
+### 提供密钥的编码套餐
+
+有些订阅会为编码工具提供密钥。它们不需要插件，在模型页添加即可。
+
+**Mistral Vibe。** 在 Mistral 的网页应用（`chat.mistral.ai`）的 **Code › Extensions › Vibe CLI** 中创建密钥，然后选择**添加模型提供商**，选取 `mistral` 并输入密钥。Mistral 没有说明该密钥能否用于 dsh 使用的通用 API 地址；发送第一条消息即可得知。若被拒绝，说明该套餐只涵盖 Mistral 自己的工具。
+
+**阿里云 Coding Plan。** 选择**添加模型提供商 → 自定义模型 API**，填入以下值以及套餐控制台列出的模型：
+
+| 字段 | 值 |
+|---|---|
+| Provider ID | `bailian-coding` |
+| 基础 URL | `https://coding-intl.dashscope.aliyuncs.com/v1` |
+| API 协议 | OpenAI Chat Completions |
+| API 密钥 | Coding Plan 专用密钥，不是通用的 Model Studio 密钥 |
+
+如果网关拒绝请求，见[请求兼容性](#request-compatibility)。阿里云只允许在编码工具中交互式使用该套餐，自动化使用可能导致套餐被暂停。不要把它的模型用于定时任务、webhook 或会话标题等后台功能。
+
 ### 推理等级
 
 对于声明了推理等级的模型，模型选择器会提供**推理等级**菜单。内置提供商的模型从已安装目录继承其等级，DeepSeek 的模型沿用适配器提供的等级。手动录入的模型在添加等级之前不声明任何等级，因此模型菜单里不会出现推理等级项，由端点自身的默认值决定模型是否思考。
@@ -198,6 +216,7 @@ Pi-ai 的 `input` 接受 `text` 和 `image`，且只作用于该模型。显式�
     reasoningEffort: max
 ```
 
+<a id="request-compatibility"></a>
 ### 请求兼容性
 
 网关可能持有可用的密钥、地址也通得到，却仍然拒绝每一个请求。pi-ai 依据端点的 URL 决定请求的形状——系统提示词由哪个角色承载、输出上限写在哪个字段、思考级别如何传输——而对于它无法识别的地址，会当作 OpenAI 本身来对待。多数 OpenAI 兼容网关至少会拒绝 OpenAI 所接受的某一样东西。

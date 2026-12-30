@@ -149,6 +149,24 @@ A model that needs a newer DeepSeek Harness fails with `CLIENT_UPGRADE_REQUIRED`
 
 The optional **Claude Code (subscription)** plugin sends each request through the Claude Code CLI that is signed in on this computer, so the request is billed to that Claude subscription rather than to an API key. DeepSeek Harness never reads the sign-in itself. Run `claude auth login` in a terminal once, enable the plugin on the **Plugins** page, and pick a model under **Claude Code (subscription)** in the model picker. The Models page offers no editor for it: the CLI lists the models. These models take text only, and every request starts one CLI process. The [Claude Code provider reference](../../../packages/llm/llm-claude-code/README.md) owns the configuration and limits.
 
+<a id="coding-plans-with-a-key"></a>
+### Coding plans with a key
+
+Some subscriptions give a key for coding tools. They need no plugin; add them on the Models page.
+
+**Mistral Vibe.** Create the key in Mistral's web app (`chat.mistral.ai`) under **Code › Extensions › Vibe CLI**, then choose **Add model provider**, pick `mistral`, and enter it. Mistral does not document whether that key works at the general API address dsh uses; the first message shows it. A refusal means the plan covers only Mistral's own tools.
+
+**Alibaba Cloud Coding Plan.** Choose **Add model provider → Custom model API** with these values, and the models that your plan's console lists:
+
+| Field | Value |
+|---|---|
+| Provider ID | `bailian-coding` |
+| Base URL | `https://coding-intl.dashscope.aliyuncs.com/v1` |
+| API protocol | OpenAI Chat Completions |
+| API key | the Coding Plan's own key, not a general Model Studio key |
+
+If the gateway refuses a request, see [Request compatibility](#request-compatibility). Alibaba permits the plan only for interactive use in coding tools and can suspend it for automated use. Do not select its models for scheduled tasks, webhooks, or background features such as session titles.
+
 ### Reasoning effort
 
 The model picker offers an **Effort** menu for a model that declares reasoning levels. A built-in provider's models inherit their levels from the installed catalog, and DeepSeek's models keep the adapter's levels. A model you enter by hand declares none until you add them, so until then the Effort entry does not appear in the menu and the endpoint's own default decides whether the model thinks.
@@ -197,6 +215,7 @@ A built-in provider's model whose gateway does not reason loses its levels with 
     reasoningEffort: max
 ```
 
+<a id="request-compatibility"></a>
 ### Request compatibility
 
 A gateway can hold a working key at a reachable address and still refuse every request. pi-ai decides the shape of a request — which role carries the system prompt, which field caps the output, how a thinking level travels — from the endpoint's URL, and an address it does not recognize is addressed as though it were OpenAI itself. Most OpenAI-compatible gateways refuse at least one thing OpenAI accepts.
