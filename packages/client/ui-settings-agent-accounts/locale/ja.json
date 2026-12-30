@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "エージェントのアカウント設定",
-    "description": "Claude Code、Codex、Antigravity の CLI がサインイン済みかどうかと、その方法を設定に表示します。"
+    "description": "dsh が実行するエージェント CLI（Claude Code など）がサインイン済みかどうかと、その方法を設定に表示します。"
   }
 }

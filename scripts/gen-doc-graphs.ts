@@ -244,7 +244,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'agent-accounts',
     title: 'Sign-in status of product subagent CLIs',
     mode: 'service',
-    consumers: ['subagent-claude-code', 'subagent-codex', 'subagent-antigravity', 'client-ui-settings-agent-accounts'],
+    consumers: ['subagent-claude-code', 'subagent-codex', 'subagent-antigravity', 'subagent-acp-agents', 'client-ui-settings-agent-accounts'],
     note: 'Runs the read-only status command of each Claude Code, Codex, or Antigravity CLI a product subagent provider registers, serves the result to Settings through one owner-only Remote, and explains a failed run with the sign-in command when a new check reports no sign-in; it never signs a CLI in or out.',
   },
   {
@@ -1033,7 +1033,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Subprocess seam',
     mode: 'seam',
     implementations: ['subprocess-local', 'subprocess-ssh'],
-    consumers: ['bash-local', 'bash-sandbox', 'terminal-bash', 'lsp-stdio', 'subagent-acp', 'subagent-codex', 'subagent-claude-code', 'subagent-antigravity'],
+    consumers: ['bash-local', 'bash-sandbox', 'terminal-bash', 'lsp-stdio', 'subagent-acp', 'subagent-codex', 'subagent-claude-code', 'subagent-antigravity', 'subagent-acp-agents'],
     note: 'The bash executors, the PTY shell backend, the LSP host, and the out-of-process ACP, Codex, Claude Code, and Antigravity subagent backends spawn through ctx.subprocess; the service owns process coordinates, tree/session lifetime, stdio dispositions, terminal mechanics, and kill escalation.',
   },
   {
@@ -1130,7 +1130,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'subagent',
     title: 'Subagent provider and continuation service',
     mode: 'seam',
-    implementations: ['subagent-spawn-in-process', 'subagent-fork-in-process', 'subagent-acp', 'subagent-codex', 'subagent-claude-code', 'subagent-antigravity', 'subagent-dsh-sdk'],
+    implementations: ['subagent-spawn-in-process', 'subagent-fork-in-process', 'subagent-acp', 'subagent-codex', 'subagent-claude-code', 'subagent-antigravity', 'subagent-acp-agents', 'subagent-dsh-sdk'],
     consumers: ['tool-subagent', 'tool-subagent-control'],
     note: 'Providers prepare local children or execute external tasks. One activation manager owns both lifecycles. The delegation tool selects a backend, and control tools deliver local follow-ups.',
   },

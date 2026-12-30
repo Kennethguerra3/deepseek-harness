@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "GitHub Copilot-Subagent",
+    "description": "Delegiert eine schreibgeschützte Aufgabe an GitHub Copilot, das auf diesem Computer installiert und mit Ihrem eigenen Tarif angemeldet ist. Es läuft außerhalb der dsh-Sandbox."
+  }
+}

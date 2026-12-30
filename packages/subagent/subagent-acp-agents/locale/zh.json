@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "ACP 智能体 CLI 子智能体",
+    "description": "将单个只读任务委派给本机安装并使用你自己的套餐登录的 GitHub Copilot、Grok Build、Factory Droid 或 OpenCode。请为你使用的每个 CLI 启用对应的行。每个 CLI 都在 dsh 沙箱之外以你账户的权限运行，它自己的钩子、插件和 MCP 服务器仍可能执行。"
+  }
+}

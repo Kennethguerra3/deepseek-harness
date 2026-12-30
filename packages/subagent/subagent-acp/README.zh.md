@@ -64,13 +64,19 @@ DeepSeek Harness 子进程使用产品启动器和一个显式的绝对路径 `D
 
 成功的运行会把子 agent 最终的流式 assistant 文本作为结果输出返回。子 agent 的会话、模型与工具来自子进程自身——父级只提供任务与工作目录。停止原因把 `end_turn` 映射为 `completed`、`max_tokens` 映射为 `max-tokens`、`refusal` 映射为 `refusal`、`cancelled` 映射为 `aborted`，其余值映射为 `error`。已发布运行失败时，部分 assistant 文本保留在 `output`，安全的结构化详情则单独放在 `diagnostic`。
 
+<a id="failure-and-recovery"></a>
 ### 失败与恢复
 
 spawn、初始化或新建会话失败会在发布前拒绝，通常先证明 managed range 已经完全停稳。如果清理也失败，拒绝会保留有序、安全的启动与拆卸事实，但不会声称整个 range 已经停稳。非取消错误只暴露固定的提供方、阶段与类别事实；原始失败保留在内部 cause 链与 Host 诊断中。发布后，提示词、传输或进程提前退出会以携带安全诊断的 `error` 结算；本地取消则以不带失败详情的 `aborted` 结算。
 
+<a id="start-a-guarded-run"></a>
+### 启动受防护的运行
+
+其他提供方包可以通过 `@deepseek-ai/dsh-subagent-acp/run` 入口，用同一客户端启动自己的 CLI。`startAcpRun(request, spec)` 接收命令、目录、环境和终止宽限；`product` 是失败中使用的 CLI 名称，`signInCommand` 是登录缺失时提示用户运行的命令。可选的 `guard` 检查子进程报告的内容：`allowedToolKinds`、`requiredConfig` 中它必须报告的会话选项，以及上限 `maxMessageBytes` 和 `maxOutputLength`。只要有一次报告表明工具调用已运行，它就始终算作已运行，无论之后的更新省略了什么。第一个超出防护的报告，或无法读取的会话更新，会使运行失败并终止子进程。在子进程作答之后才读到的报告仍会终止子进程；此时运行已经结束，因此只有 `onError` 收到该失败。受防护的运行会略去子进程在任务之前发送的文本以及不是协议消息的输出，丢弃子进程的 stderr，并向 `onError` 传递一个消息只含安全事实的 Error。防护只能发现，不能阻止：子进程不报告的行为不会被拦下。[ACP 智能体 CLI](../subagent-acp-agents/README.zh.md) 使用它。`@deepseek-ai/dsh-subagent-acp` 插件不设置防护。
+
 ### 安全诊断
 
-通用诊断使用固定的一行：`Subagent failure (provider: ACP; stage: <stage>; category: <category>; ...)`。可选的停止原因、退出码与信号只来自封闭协议或受管进程事实。stderr、异常文本、任务内容、工具输入、路径、环境值、凭据与协议载荷绝不会进入诊断；共享结果边界把诊断限制在 4096 个 UTF-8 字节内。请求过权限且未完成的运行可以增加一行固定的策略、工具种类与决定。成功运行和本地取消不包含该行。
+通用诊断使用固定的一行：`Subagent failure (provider: ACP; stage: <stage>; category: <category>; ...)`。基于 `run` 入口的提供方用固定的产品名代替 `ACP`。类别 `authentication` 表示子进程回答需要登录；`forbidden-tool`、`session-config` 和 `output-limit` 只来自受防护的运行。可选的停止原因、工具种类、退出码与信号只来自封闭协议或受管进程事实。stderr、异常文本、任务内容、工具输入、路径、环境值、凭据与协议载荷绝不会进入诊断；共享结果边界把诊断限制在 4096 个 UTF-8 字节内。请求过权限且未完成的运行可以增加一行固定的策略、工具种类与决定。成功运行和本地取消不包含该行。
 
 -----
 
@@ -111,6 +117,7 @@ spawn、初始化或新建会话失败会在发布前拒绝，通常先证明 ma
 
 - [Subagent 子系统](../../../docs/subsystems/subagent.zh.md)——服务约定、提供方约定与终态结果语义。
 - [dsh-subagent seam](../subagent/README.zh.md)——本提供方注册于其上的注册表与启动 API。
+- [ACP 智能体 CLI](../subagent-acp-agents/README.zh.md)——基于已安装智能体 CLI 的现成只读提供方。
 - [Agent Client Protocol 自动化服务器](../../acp/acp/README.zh.md)——本提供方作为客户端驱动的仅自动化服务器。
 - [dsh-subprocess seam](../../subprocess/subprocess/README.zh.md)——每次运行背后的进程 spawn 与清理机制。
 - [生成配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-subagent-acp)——每个受支持配置字段及其源声明。

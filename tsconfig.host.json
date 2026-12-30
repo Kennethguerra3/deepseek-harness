@@ -413,6 +413,7 @@
     { "path": "./packages/subagent/subagent-claude-code" },
     { "path": "./packages/subagent/subagent-codex" },
     { "path": "./packages/subagent/subagent-antigravity" },
+    { "path": "./packages/subagent/subagent-acp-agents" },
     { "path": "./packages/experimental/subagent-oar" },
     { "path": "./packages/experimental/tool-subagent-oar" },
     { "path": "./packages/subagent/subagent-dsh-sdk" },

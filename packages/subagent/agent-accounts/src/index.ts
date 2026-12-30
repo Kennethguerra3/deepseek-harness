@@ -207,7 +207,7 @@ export default class AgentAccounts extends TypertRemoteService {
 
   /**
    * Run the status command once; every failure reports `unknown` and logs a reason that names no output or path. A check
-   * that unloading ended is no failure and logs nothing.
+   * that unloading ended, or that found no executable, is no failure and logs nothing.
    */
   private async check(provider: AgentCliAccountProvider): Promise<AgentAccountStatus> {
     const fail = (reason: string): AgentAccountStatus => {
@@ -223,7 +223,7 @@ export default class AgentAccounts extends TypertRemoteService {
           })
         },
       )
-      if (result.kind === 'not-installed') return fail('the executable is not installed for this platform')
+      if (result.kind === 'not-installed') return { state: 'not-installed' }
       if (result.kind === 'failed') {
         if (result.reason === 'cancelled') return { state: 'unknown' }
         return fail(result.error === undefined ? result.reason : `${result.reason} (${failureCode(result.error)})`)

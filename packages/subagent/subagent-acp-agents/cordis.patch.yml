@@ -1,0 +1,38 @@
+# Every provider is off until the user turns its row on; a tool appears only while its provider is registered.
+- insert:
+    - id: subagent-copilot
+      name: '@deepseek-ai/dsh-subagent-acp-agents/copilot'
+      disabled: true
+    - id: tool-subagent-copilot
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: copilot
+        toolName: subagent_copilot
+        maxDepth: provider-managed
+    - id: subagent-grok
+      name: '@deepseek-ai/dsh-subagent-acp-agents/grok'
+      disabled: true
+    - id: tool-subagent-grok
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: grok
+        toolName: subagent_grok
+        maxDepth: provider-managed
+    - id: subagent-droid
+      name: '@deepseek-ai/dsh-subagent-acp-agents/droid'
+      disabled: true
+    - id: tool-subagent-droid
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: droid
+        toolName: subagent_droid
+        maxDepth: provider-managed
+    - id: subagent-opencode
+      name: '@deepseek-ai/dsh-subagent-acp-agents/opencode'
+      disabled: true
+    - id: tool-subagent-opencode
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: opencode
+        toolName: subagent_opencode
+        maxDepth: provider-managed

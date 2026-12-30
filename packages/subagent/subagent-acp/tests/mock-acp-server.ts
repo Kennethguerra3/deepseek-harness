@@ -7,6 +7,8 @@
  * - `MOCK_ECHO_ENV`    — if set to a variable NAME, stream that variable's value
  *                        (or `<NAME unset>`) instead of MOCK_TEXT — asserts what
  *                        environment actually reached the child process.
+ * - `MOCK_REPEAT_TEXT` — stream this many `x` characters when MOCK_TEXT is absent,
+ *                        for answers too long for one environment entry.
  * - `MOCK_STOP`        — the ACP `StopReason` it returns from `prompt`
  *                        (`end_turn` default, or `max_tokens`/`refusal`/…).
  * - `MOCK_HANG`        — if `1`, `prompt` never resolves on its own (it waits for
@@ -52,6 +54,16 @@
  *                         exercising dispose's middle tier (exit during the SIGTERM
  *                         grace, before the SIGKILL escalation). Touches
  *                         MOCK_READY_FILE once armed.
+ * - `MOCK_CONFIG_OPTIONS` — JSON `configOptions` returned from `session/new`.
+ * - `MOCK_STARTUP_TEXT` — text streamed while `session/new` is answered, before
+ *                         any prompt, as a CLI prints a startup notice.
+ * - `MOCK_AUTH_REQUIRED` — `session` or `prompt`: answer that operation with
+ *                         ACP's authentication-required error.
+ * - `MOCK_ERROR_TEXT`   — text added to that error.
+ * - `MOCK_RAW_OUTPUT`   — lines written to stdout as they are when the prompt
+ *                         arrives, before the assistant chunk.
+ * - `MOCK_UPDATES`      — JSON array of raw session updates sent before the
+ *                         assistant chunk.
  *
  * It is not a test spec: the specs launch this protocol-only fixture through
  * the mode-aware example resolver (tsx in source mode, Node type stripping in
@@ -69,6 +81,7 @@ import {
   methods,
   ndJsonStream,
   PROTOCOL_VERSION,
+  RequestError,
   type AgentContext,
   type CancelNotification,
   type AuthenticateRequest,
@@ -79,6 +92,8 @@ import {
   type PromptRequest,
   type PromptResponse,
   type RequestPermissionResponse,
+  type SessionConfigOption,
+  type SessionUpdate,
   type StopReason,
   type ToolKind,
 } from '@agentclientprotocol/sdk'
@@ -88,7 +103,7 @@ import {
 const echoEnvName = process.env.MOCK_ECHO_ENV
 const TEXT = echoEnvName !== undefined
   ? process.env[echoEnvName] ?? `<${echoEnvName} unset>`
-  : process.env.MOCK_TEXT ?? 'mock child answer'
+  : process.env.MOCK_TEXT ?? ('x'.repeat(Number(process.env.MOCK_REPEAT_TEXT ?? '0')) || 'mock child answer')
 const ECHO_CWD = process.env.MOCK_ECHO_CWD === '1'
 const STOP = (process.env.MOCK_STOP ?? 'end_turn') as StopReason
 const HANG = process.env.MOCK_HANG === '1'
@@ -102,6 +117,8 @@ const CRASH_ON_PROMPT = process.env.MOCK_CRASH_ON_PROMPT === '1'
 const CRASH_AFTER_CHUNK = process.env.MOCK_CRASH_AFTER_CHUNK === '1'
 const IGNORE_CANCEL = process.env.MOCK_IGNORE_CANCEL === '1'
 const TOOL_KIND = process.env.MOCK_TOOL_KIND as ToolKind | undefined
+const AUTH_REQUIRED = process.env.MOCK_AUTH_REQUIRED
+const UPDATES = JSON.parse(process.env.MOCK_UPDATES ?? '[]') as SessionUpdate[]
 const READY_FILE = process.env.MOCK_READY_FILE
 const FLUSH_ON_EOF = process.env.MOCK_FLUSH_ON_EOF
 // When MOCK_NEWSESSION_READY/GO are set, newSession touches READY then blocks
@@ -109,6 +126,11 @@ const FLUSH_ON_EOF = process.env.MOCK_FLUSH_ON_EOF
 const NEWSESSION_GATE = process.env.MOCK_NEWSESSION_READY !== undefined && process.env.MOCK_NEWSESSION_GO !== undefined
   ? { ready: process.env.MOCK_NEWSESSION_READY, go: process.env.MOCK_NEWSESSION_GO }
   : undefined
+
+/** ACP's sign-in error, whose text a real CLI words itself. */
+function authRequired(): RequestError {
+  return RequestError.authRequired(undefined, process.env.MOCK_ERROR_TEXT)
+}
 
 function makeAgent() {
   // Pending cancel resolver for the HANG path: a `session/cancel` resolves the
@@ -126,7 +148,8 @@ function makeAgent() {
         authMethods: [],
       })
     },
-    async newSession(params: NewSessionRequest): Promise<NewSessionResponse> {
+    async newSession(params: NewSessionRequest, conn: AgentContext): Promise<NewSessionResponse> {
+      if (AUTH_REQUIRED === 'session') throw authRequired()
       sessionCwd = params.cwd
       // Optionally signal "newSession reached" and block until released, so a
       // test can cancel DURING newSession (the early-cancel race window) on a
@@ -136,7 +159,15 @@ function makeAgent() {
         while (!existsSync(NEWSESSION_GATE.go)) await new Promise(r => setTimeout(r, 10))
       }
       if (process.env.MOCK_MISSING_SESSION_ID === '1') return {} as NewSessionResponse
-      return { sessionId: process.env.MOCK_SESSION_ID ?? randomUUID() }
+      const sessionId = process.env.MOCK_SESSION_ID ?? randomUUID()
+      if (process.env.MOCK_STARTUP_TEXT !== undefined) {
+        await conn.notify(methods.client.session.update, {
+          sessionId,
+          update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: process.env.MOCK_STARTUP_TEXT } },
+        })
+      }
+      const configOptions = JSON.parse(process.env.MOCK_CONFIG_OPTIONS ?? 'null') as SessionConfigOption[] | null
+      return { sessionId, configOptions }
     },
     authenticate(_params: AuthenticateRequest): Promise<void> {
       // No auth methods advertised; nothing to do.
@@ -144,6 +175,11 @@ function makeAgent() {
     },
     async prompt(params: PromptRequest, conn: AgentContext): Promise<PromptResponse> {
       if (CRASH_ON_PROMPT) process.exit(1)
+      if (AUTH_REQUIRED === 'prompt') throw authRequired()
+      for (const update of UPDATES) {
+        await conn.notify(methods.client.session.update, { sessionId: params.sessionId, update })
+      }
+      if (process.env.MOCK_RAW_OUTPUT !== undefined) process.stdout.write(process.env.MOCK_RAW_OUTPUT)
       const hold = process.env.MOCK_PROMPT_HOLD
       if (hold !== undefined) {
         const released = Promise.withResolvers<undefined>()
@@ -241,7 +277,7 @@ createAcpAgentApp({ name: 'dsh-subagent-acp-test-agent' })
     await implementation.authenticate(params)
     return {}
   })
-  .onRequest(methods.agent.session.new, ({ params }) => implementation.newSession(params))
+  .onRequest(methods.agent.session.new, ({ params, client }) => implementation.newSession(params, client))
   .onRequest(methods.agent.session.prompt, ({ params, client }) => implementation.prompt(params, client))
   .onNotification(methods.agent.session.cancel, ({ params }) => implementation.cancel(params))
   .connect(ndJsonStream(

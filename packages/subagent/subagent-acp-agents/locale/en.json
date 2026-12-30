@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "ACP agent CLI subagents",
+    "description": "Delegate one read-only task to GitHub Copilot, Grok Build, Factory Droid, or OpenCode, installed on this computer and signed in with your own plan. Turn on the row of each CLI you use. Each CLI runs outside dsh's sandbox with your account's permissions, and its own hooks, plugins, and MCP servers can still run."
+  }
+}

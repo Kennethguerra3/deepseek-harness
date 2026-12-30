@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/subagent/agent-accounts/README.md
 /:
-  en: 0dd7bec2f51a4732
-  zh: 8fa3e67b1162cd4f
+  en: ec7cc299bba373ad
+  zh: b92a0270e90abda7
 /deepseek-ai-dsh-agent-accounts:
   en: 0581857324e9e027
   zh: 7a38ff8105dc2275
 /deepseek-ai-dsh-agent-accounts/summary:
-  en: 0943d45718f8333c
-  zh: 1d6b7a0fe34a2028
+  en: 7da7f2eb52423c54
+  zh: 0b21b442c66d3888
 /deepseek-ai-dsh-agent-accounts/table-of-contents:
   en: d152484eb41ac6b4
   zh: 5b6bd00fce5371c3
@@ -18,17 +18,17 @@
   en: ce7bb1425da698c5
   zh: 2309c23eda2bac78
 /deepseek-ai-dsh-agent-accounts/use-this-package/when-to-choose-it:
-  en: 9a0505d16f44e2f0
-  zh: ef83e4174b992769
+  en: 94d25e1125d80a94
+  zh: e45c4f6efa21870b
 /deepseek-ai-dsh-agent-accounts/use-this-package/minimal-configuration:
   en: b7017068b84df6ee
   zh: 06d344aa24e86878
 /deepseek-ai-dsh-agent-accounts/use-this-package/register-a-cli:
-  en: ea2a927c17d300c8
-  zh: e16d68fc5eab6c47
+  en: d3b7dbfd87310e4e
+  zh: 9912ee75193513a4
 /deepseek-ai-dsh-agent-accounts/use-this-package/status-checks:
-  en: e761afbfe209704a
-  zh: 7af779f458aaf84b
+  en: 924f881958542dcb
+  zh: 1c7c2cef35c73ca8
 /deepseek-ai-dsh-agent-accounts/use-this-package/the-agentaccounts-remote:
   en: 4ffeb7204a929790
   zh: e0d172775edb7bea
@@ -36,8 +36,8 @@
   en: 1ad2816fbb03e538
   zh: 40e28ec360886c01
 /deepseek-ai-dsh-agent-accounts/further-exploration:
-  en: 1911b4fca20ee935
-  zh: 73c504c33761e66d
+  en: be10b46f2cdf4e0d
+  zh: d1659881176f5327
 /deepseek-ai-dsh-agent-accounts/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90

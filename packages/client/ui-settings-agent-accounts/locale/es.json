@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Ajustes de cuentas de agentes",
-    "description": "Muestra en Ajustes si las CLI de Claude Code, Codex y Antigravity tienen la sesión iniciada y con qué método."
+    "description": "Muestra en Ajustes si las CLI de agente que ejecuta dsh, como Claude Code, tienen la sesión iniciada y con qué método."
   }
 }

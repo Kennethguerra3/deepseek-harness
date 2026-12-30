@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Subagente Factory Droid (no verificado)",
+    "description": "Delega una tarea de solo lectura a Factory Droid, instalado en este equipo y con la sesión de tu propio plan. dsh aún no se ha probado con esta CLI."
+  }
+}

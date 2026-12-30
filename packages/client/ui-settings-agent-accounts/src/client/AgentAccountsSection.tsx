@@ -5,7 +5,7 @@ import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { AgentAccountEntry, AgentAccountStatus, AgentCliId } from '@deepseek-ai/dsh-agent-accounts/types'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
-import { LoginCommand, methodText, OUTCOME_TEXT, routeStatusView, type StatusView, type Translate } from './AccountParts.tsx'
+import { installationView, LoginCommand, methodText, OUTCOME_TEXT, routeStatusView, type StatusView, type Translate } from './AccountParts.tsx'
 import type { AgentAccountsState } from './agent-accounts-controller.ts'
 import { CLAUDE_CODE_ROUTE_ID, type ClaudeCodeRouteState } from './claude-code-route-controller.ts'
 import css from './AgentAccountsSection.module.css'
@@ -45,9 +45,12 @@ function subagentStatusView(status: AgentAccountStatus, t: Translate): StatusVie
       }
     case 'signed-out':
       return { dot: 'error', state: t('signedOut'), method: t('methodNone'), hint: t('signInHint'), command: true }
+    case 'not-installed':
+    case 'unverifiable':
+      return installationView(status.state, t)
     case 'unknown':
       return { dot: 'warning', state: t('unknown'), method: undefined, hint: t('unknownHint'), command: false }
-    /* v8 ignore next -- the Host sends only the three status states. */
+    /* v8 ignore next -- the Host sends only the five status states. */
     default: return assertNever(status)
   }
 }

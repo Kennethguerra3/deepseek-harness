@@ -68,6 +68,18 @@ function routeMethodHint(method: AgentAccountMethod | undefined, t: Translate): 
 }
 
 /**
+ * What a status shows when it only says whether the CLI is installed; the route and the subagents share it.
+ * @param state - the state.
+ * @param t - the translator.
+ * @returns the view; an installed CLI also names its sign-in command.
+ */
+export function installationView(state: 'not-installed' | 'unverifiable', t: Translate): StatusView {
+  return state === 'not-installed'
+    ? { dot: 'idle', state: t('notInstalled'), method: undefined, hint: t('notInstalledHint'), command: false }
+    : { dot: 'idle', state: t('unverifiable'), method: undefined, hint: t('unverifiableHint'), command: true }
+}
+
+/**
  * What the Claude Code model route's status shows, on its card and on the agent accounts page.
  * @param status - the route's status; undefined while the Host has not listed its CLI.
  * @param t - the translator.
@@ -84,11 +96,14 @@ export function routeStatusView(status: AgentAccountStatus | undefined, t: Trans
     }
     case 'signed-out':
       return { dot: 'error', state: t('signedOut'), method: undefined, hint: t('routeSignInHint'), command: true }
+    case 'not-installed':
+    case 'unverifiable':
+      return installationView(status.state, t)
     // The route registers its CLI as it loads: until the list has it, nothing more can be said than this.
     case 'unknown':
     case undefined:
       return { dot: 'warning', state: t('routeUnknown'), method: undefined, hint: t('routeUnknownHint'), command: false }
-    /* v8 ignore next -- the Host sends only the three status states. */
+    /* v8 ignore next -- the Host sends only the five status states. */
     default: return assertNever(status)
   }
 }

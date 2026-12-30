@@ -1,6 +1,6 @@
 /**
  * Fresh-process ACP subagent client. Drives one child session and owns cancellation and
- * quiescent disposal.
+ * quiescent disposal. Other provider packages import it as `@deepseek-ai/dsh-subagent-acp/run`.
  *
  * @module @deepseek-ai/dsh-subagent-acp/run
  */
@@ -12,6 +12,7 @@ import {
   methods,
   ndJsonStream,
   PROTOCOL_VERSION,
+  RequestError,
   type ContentBlock as AcpContentBlock,
   type StopReason,
   type ToolKind,
@@ -22,12 +23,43 @@ import type { SessionId } from '@deepseek-ai/dsh-session'
 import { AssistantOutputFold, settleRunResult, subprocessRunHandle } from '@deepseek-ai/dsh-subagent'
 import type { SubagentResult, SubagentRun, SubagentStartRequest, SubagentStopReason } from '@deepseek-ai/dsh-subagent'
 import type { SubprocessHandle, SubprocessOutcome, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
+import { guardedInput, isRecord, isToolKind, type ChildReport } from './guarded-input.ts'
 
 /** Fixed response to child permission requests: reject by default, or select the first allow option. */
 export type PermissionPolicy = 'allow' | 'reject'
 
+/** Names a product in failure text the parent model reads; both values are fixed by the calling package. */
+export interface AcpProduct {
+  /** Product name; omitted for a generic ACP command, which failures call `ACP`. */
+  readonly product?: string
+  /** Terminal command that signs the user in, named when the child answers that authentication is required. */
+  readonly signInCommand?: string
+}
+
+/**
+ * Limits enforced on what the child reports about itself. The first report outside them, or that cannot be read, ends
+ * the run as failed and terminates the child. The child's stderr is dropped. A child that acts without reporting is not
+ * detected, so this backs up the child's own restrictions and does not replace them. A report read after the child's
+ * answer can no longer change the result: it still terminates the child, and `onError` receives the failure. Every
+ * line of a chunk is read before the client sees any of them, so a report in the same chunk as the answer fails the run.
+ */
+export interface AcpRunGuard {
+  /**
+   * Tool kinds the child may run. A call of another kind, or of no reported kind, is accepted only while no report
+   * said that its tool ran: it can be pending, or fail without having started. A call that once ran stays so, whatever
+   * its later updates say or leave out.
+   */
+  readonly allowedToolKinds: readonly ToolKind[]
+  /** Session configuration options the child must report, by option id, with their only accepted value. */
+  readonly requiredConfig: Readonly<Record<string, string>>
+  /** Longest protocol message accepted from the child, in bytes. */
+  readonly maxMessageBytes: number
+  /** Most assistant text and tool-call ids retained for the run, in UTF-16 code units. */
+  readonly maxOutputLength: number
+}
+
 /** Resolved spawn spec for an ACP child process (no defaults — see Config). */
-export interface AcpRunSpec {
+export interface AcpRunSpec extends AcpProduct {
   /** The executable to spawn (the child ACP agent). */
   command: string
   /** Arguments passed to {@link command}. */
@@ -39,6 +71,8 @@ export interface AcpRunSpec {
   cwd: string
   /** How to auto-answer the child's permission prompts. */
   permission: PermissionPolicy
+  /** Limits on the child's reported behavior; omitted to accept whatever the configured command does. */
+  guard?: AcpRunGuard
   /**
    * Extra environment variables to ADD for the child (e.g. the child harness's
    * `DEEPSEEK_API_KEY`). Merged on top of the subprocess seam's scrubbed
@@ -73,7 +107,9 @@ export interface AcpRunSpec {
   /**
    * Host sink for startup, published-run, or teardown failures. Model-visible
    * text uses fixed safe facts, while this callback retains the original Error
-   * when one exists. A throw from the sink itself is contained.
+   * when one exists. In a guarded run the Error's own message holds the safe
+   * facts and its `cause` is the original, which can quote the child. A throw
+   * from the sink itself is contained.
    */
   onError?: (error: Error, stopReason: SubagentStopReason) => void
 }
@@ -93,6 +129,10 @@ type AcpFailureCategory =
   | 'process-start'
   | 'process-exit'
   | 'remote-limit'
+  | 'authentication'
+  | 'forbidden-tool'
+  | 'session-config'
+  | 'output-limit'
   | 'unknown'
 
 interface AcpFailureFacts {
@@ -100,6 +140,8 @@ interface AcpFailureFacts {
   readonly category: AcpFailureCategory
   readonly stopReason?: StopReason | 'unknown'
   readonly outcome?: SubprocessOutcome | undefined
+  /** Kind of the tool call that a {@link AcpRunGuard} refused. */
+  readonly tool?: ToolKind | 'unknown'
 }
 
 interface AcpPermissionDecision {
@@ -108,18 +150,17 @@ interface AcpPermissionDecision {
   readonly decision: 'allowed' | 'denied'
 }
 
-const ACP_TOOL_KINDS: ReadonlySet<string> = new Set([
-  'read', 'edit', 'delete', 'move', 'search',
-  'execute', 'think', 'fetch', 'switch_mode', 'other',
-])
+/** Most stderr of a guarded child held in memory; nothing reads it, because it can quote the task or an account. */
+const DROPPED_STDERR_BYTES = 1_024
 
 /** Fixed safe failure text derived only from provider-owned structured facts. */
-function failureDiagnostic(facts: AcpFailureFacts): string {
+function failureDiagnostic(facts: AcpFailureFacts, { product, signInCommand }: AcpProduct): string {
   const fields = [
-    'provider: ACP',
+    `provider: ${product ?? 'ACP'}`,
     `stage: ${facts.stage}`,
     `category: ${facts.category}`,
   ]
+  if (facts.tool !== undefined) fields.push(`tool kind: ${facts.tool}`)
   if (facts.stopReason !== undefined) fields.push(`stop reason: ${facts.stopReason}`)
   if (facts.outcome?.exitCode !== null && facts.outcome?.exitCode !== undefined) {
     fields.push(`exit code: ${facts.outcome.exitCode}`)
@@ -128,7 +169,10 @@ function failureDiagnostic(facts: AcpFailureFacts): string {
   if (facts.outcome?.signal !== null && facts.outcome?.signal !== undefined) {
     fields.push(`signal: ${facts.outcome.signal}`)
   }
-  return `Subagent failure (${fields.join('; ')})`
+  const failure = `Subagent failure (${fields.join('; ')})`
+  return facts.category === 'authentication' && signInCommand !== undefined
+    ? `${failure}. Ask the user to sign in with \`${signInCommand}\` in a terminal; do not run it yourself.`
+    : failure
 }
 
 /** Fixed permission fact; ACP tool titles and option text never enter it. */
@@ -137,15 +181,17 @@ function permissionDiagnostic(permission: AcpPermissionDecision): string {
 }
 
 /** Put the operation failure first, followed by the latest permission decision. */
-function diagnosticText(facts: AcpFailureFacts, permission?: AcpPermissionDecision): string {
-  const failure = failureDiagnostic(facts)
+function diagnosticText(
+  facts: AcpFailureFacts, product: AcpProduct, permission: AcpPermissionDecision | undefined,
+): string {
+  const failure = failureDiagnostic(facts, product)
   return permission === undefined ? failure : `${failure}\n${permissionDiagnostic(permission)}`
 }
 
-class AcpRunFailure extends Error {
-  constructor(facts: AcpFailureFacts, cause: unknown) {
+class AcpRunFailure extends /* plain-error: Read through its closed facts; the subagent service owns the failure result. */ Error {
+  constructor(readonly facts: AcpFailureFacts, cause: unknown, product: AcpProduct = {}) {
     super(
-      `subagent-acp: ${failureDiagnostic(facts)}`,
+      `subagent-acp: ${failureDiagnostic(facts, product)}`,
       { cause },
     )
     this.name = 'AcpRunFailure'
@@ -155,18 +201,23 @@ class AcpRunFailure extends Error {
 /**
  * Hide a pre-spawn workspace/configuration failure behind fixed safe facts.
  * @param cause - original Host failure retained on the Error cause chain.
+ * @param product - the product the failure names.
  * @returns an Error whose message contains only the fixed ACP failure line.
  */
-export function acpConfigurationFailure(cause: unknown): Error {
-  return new AcpRunFailure({ stage: 'initialize', category: 'configuration' }, cause)
+export function acpConfigurationFailure(cause: unknown, product?: AcpProduct): Error {
+  return new AcpRunFailure({ stage: 'initialize', category: 'configuration' }, cause, product)
+}
+
+/** ACP's `authRequired` error: the child needs a sign-in that only the user can perform. */
+const AUTH_REQUIRED_CODE = -32_000
+
+function isAuthRequired(error: unknown): boolean {
+  return error instanceof RequestError && error.code === AUTH_REQUIRED_CODE
 }
 
 /** Keep only the closed ACP tool-kind vocabulary; future values use a fixed fallback. */
 function permissionRequestKind(kind: ToolKind | null | undefined): ToolKind | 'unknown' {
-  const candidate = kind ?? 'unknown'
-  return ACP_TOOL_KINDS.has(candidate)
-    ? candidate
-    : 'unknown'
+  return isToolKind(kind) ? kind : 'unknown'
 }
 
 /** Bounded managed-range exit wait: observes the handle's range until it is empty or `ms` elapses. */
@@ -272,10 +323,14 @@ function toError(value: unknown): Error {
   return value instanceof Error ? value : new Error(String(value))
 }
 
-/** Report an original Host failure without letting the observation sink replace it. */
-function reportFailure(spec: AcpRunSpec, error: unknown): void {
+/**
+ * Report a Host failure without letting the observation sink replace it.
+ * @param original - the failure itself, for a run without a guard.
+ * @param safe - the same failure behind its safe facts, for a guarded run.
+ */
+function reportFailure(spec: AcpRunSpec, original: unknown, safe: AcpRunFailure): void {
   try {
-    spec.onError?.(toError(error), 'error')
+    spec.onError?.(spec.guard === undefined ? toError(original) : safe, 'error')
   } catch (_diagnosticSinkFailed) {
     // Host diagnostic logging cannot replace the child failure.
   }
@@ -286,6 +341,7 @@ function startupFailure(
   error: unknown,
   stage: Extract<AcpFailureStage, 'initialize' | 'new-session'>,
   outcome: SubprocessOutcome | undefined,
+  product: AcpProduct,
 ): AcpRunFailure {
   return new AcpRunFailure(
     /* v8 ignore next -- Windows anonymous pipes cannot expose a live-child protocol close during startup. */
@@ -293,6 +349,7 @@ function startupFailure(
       ? { stage, category: 'transport' }
       : { stage, category: 'process-exit', outcome },
     error,
+    product,
   )
 }
 
@@ -300,6 +357,7 @@ function startupFailure(
 function terminalFailure(
   reason: StopReason,
   permission: AcpPermissionDecision | undefined,
+  product: AcpProduct,
 ): string | undefined {
   switch (reason) {
     case 'end_turn':
@@ -309,7 +367,7 @@ function terminalFailure(
         stage: 'prompt',
         category: 'remote-limit',
         stopReason: 'max_turn_requests',
-      }, permission)
+      }, product, permission)
     case 'max_tokens':
     case 'refusal':
     case 'cancelled':
@@ -317,7 +375,7 @@ function terminalFailure(
         ? undefined
         : permissionDiagnostic(permission)
     default:
-      return diagnosticText({ stage: 'prompt', category: 'unknown', stopReason: 'unknown' }, permission)
+      return diagnosticText({ stage: 'prompt', category: 'unknown', stopReason: 'unknown' }, product, permission)
   }
 }
 
@@ -340,21 +398,23 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
   // each other or with a local agent that happens to use the same session id.
   const id = brandString<SessionId>(randomUUID())
 
-  // Keep diagnostics on parent stderr ('inherit'); only ACP output contributes
-  // to the result. The seam's scrub drops ambient credentials and DSH_* names
-  // while spec.env (the child's own key, its deployment facts) merges after it.
+  // Without a guard, keep diagnostics on parent stderr ('inherit'); only ACP
+  // output contributes to the result. The seam's scrub drops ambient credentials
+  // and DSH_* names while spec.env (the child's own key, its deployment facts) merges after it.
+  const { guard } = spec
   let child: SubprocessHandle
   try {
     child = spec.spawn({
       argv: [spec.command, ...spec.args],
       cwd: spec.cwd,
-      stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' },
+      stdio: { stdin: 'pipe', stdout: 'pipe', stderr: guard === undefined ? 'inherit' : { maxBytes: DROPPED_STDERR_BYTES } },
       graceMs: spec.disposeGraceMs,
       env: spec.env,
     })
   } catch (error: unknown) {
-    reportFailure(spec, error)
-    throw new AcpRunFailure({ stage: 'process', category: 'process-start' }, error)
+    const failure = new AcpRunFailure({ stage: 'process', category: 'process-start' }, error, spec)
+    reportFailure(spec, error, failure)
+    throw failure
   }
   /* v8 ignore start -- 'pipe' dispositions expose both streams by the seam contract; defensive. */
   if (child.stdin === undefined || child.stdout === undefined) {
@@ -414,9 +474,76 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
   // accumulated assistant text.
   const fold = new AssistantOutputFold()
   // Shared mutable state keeps cancellation visible across async closures.
-  const flags = { cancelled: false }
+  const flags: { cancelled: boolean; prompted: boolean; answered: boolean; violation: AcpRunFailure | undefined } = {
+    cancelled: false, prompted: false, answered: false, violation: undefined,
+  }
   let latestPermission: AcpPermissionDecision | undefined
+  let startupStage: Extract<AcpFailureStage, 'initialize' | 'new-session'> = 'initialize'
 
+  const violated = Promise.withResolvers<never>()
+  violated.promise.catch(() => { /* observed by the startup and prompt races; never unhandled */ })
+  /** End the run at its first breach of the guard; the child gets no EOF grace in which to continue. */
+  const violate = (facts: Omit<AcpFailureFacts, 'stage'>, detail: string): AcpRunFailure => {
+    if (flags.violation !== undefined) return flags.violation
+    const failure = new AcpRunFailure(
+      { stage: flags.prompted ? 'prompt' : startupStage, ...facts },
+      /* plain-error: Host-log detail behind the safe failure; nothing classifies it. */ new Error(detail),
+      spec,
+    )
+    flags.violation = failure
+    violated.reject(failure)
+    child.terminate()
+    // The result already carries the answer, so the breach can reach the Host log only.
+    if (flags.answered) reportFailure(spec, failure, failure)
+    return failure
+  }
+  let retainedLength = 0
+  const retain = (text: string, limits: AcpRunGuard): void => {
+    retainedLength += text.length
+    if (retainedLength > limits.maxOutputLength) {
+      violate({ category: 'output-limit' }, `ACP child output exceeded ${limits.maxOutputLength} code units`)
+    }
+  }
+  const toolCalls = new Map<string, { readonly kind: ToolKind | undefined; readonly ran: boolean }>()
+  const checkToolCall = (call: Extract<ChildReport, { type: 'tool-call' }>, limits: AcpRunGuard): void => {
+    const previous = toolCalls.get(call.id)
+    if (previous === undefined) retain(call.id, limits)
+    // An update repeats only what changed, so the last reported kind stands, and a tool that ran did run.
+    const kind = call.kind ?? previous?.kind
+    const ran = previous?.ran === true || call.ran === true
+    toolCalls.set(call.id, { kind, ran })
+    if (!ran || (kind !== undefined && limits.allowedToolKinds.includes(kind))) return
+    const tool = kind ?? 'unknown'
+    violate({ category: 'forbidden-tool', tool }, `ACP child ran a tool of kind ${tool}`)
+  }
+  const checkConfig = (options: readonly unknown[] | null | undefined, limits: AcpRunGuard): void => {
+    for (const [id, required] of Object.entries(limits.requiredConfig)) {
+      const option = options?.find((candidate): candidate is Record<string, unknown> => isRecord(candidate) && candidate.id === id)
+      if (option?.currentValue !== required) {
+        violate({ category: 'session-config' }, `ACP child did not report session option ${id} as ${required}`)
+      }
+    }
+  }
+  const checkReport = (report: ChildReport, limits: AcpRunGuard): void => {
+    switch (report.type) {
+      case 'text':
+        // Text sent before the prompt, such as a startup notice, is no part of the answer.
+        if (!flags.prompted) return
+        retain(report.text, limits)
+        if (flags.violation === undefined) fold.pushText(report.text)
+        return
+      case 'tool-call':
+        checkToolCall(report, limits)
+        return
+      case 'config':
+        checkConfig(report.options, limits)
+        return
+      case 'unreadable':
+        violate({ category: 'protocol' }, 'ACP child sent a session update that cannot be read')
+    }
+  }
+
+  // A guard takes the session updates off the stream, so this handler serves runs without one.
   const clientApp = createAcpClientApp({ name: 'deepseek-harness-subagent-acp' })
     .onNotification(methods.client.session.update, ({ params }) => {
       const update = params.update
@@ -450,14 +577,22 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
       return Promise.resolve({ outcome: { outcome: 'cancelled' } })
     })
 
+  const childOutput = NodeReadable.toWeb(child.stdout) as ReadableStream<Uint8Array>
   const connection = clientApp.connect(ndJsonStream(
     NodeWritable.toWeb(child.stdin) as WritableStream<Uint8Array>,
-    NodeReadable.toWeb(child.stdout) as ReadableStream<Uint8Array>,
+    guard === undefined
+      ? childOutput
+      : childOutput.pipeThrough(guardedInput({
+        maxMessageBytes: guard.maxMessageBytes,
+        onExceeded: () => violate(
+          { category: 'output-limit' }, `ACP child message exceeded ${guard.maxMessageBytes} bytes`,
+        ),
+        onReport: (report) => { checkReport(report, guard) },
+      })),
   ))
   const agent = connection.agent
 
   let sessionId: string | undefined
-  let startupStage: Extract<AcpFailureStage, 'initialize' | 'new-session'> = 'initialize'
   // Cancellation settles the result without waiting for a cooperative child.
   let signalCancelSettled!: () => void
   const cancelSettled = new Promise<void>((resolve) => { signalCancelSettled = resolve })
@@ -495,16 +630,24 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
           throw new AcpRunFailure(
             { stage: 'new-session', category: 'protocol' },
             new Error('ACP child published without a session id'),
+            spec,
           )
         }
+        if (guard !== undefined) checkConfig(session.configOptions, guard)
+        if (flags.violation !== undefined) throw flags.violation
         sessionId = returnedSessionId
         /* v8 ignore next -- cancelSettled wins the startup race before this post-response guard can settle it. */
         if (flags.cancelled) throw new Error('subagent cancelled before the ACP session started')
       })(),
       processRejected,
+      violated.promise,
       cancelSettled.then((): never => { throw new Error('subagent cancelled before the ACP session started') }),
     ])
-  } catch (error: unknown) {
+  } catch (rejection: unknown) {
+    // Terminating the child for a violation also breaks its transport; the violation is the reason.
+    const error = flags.violation ?? (isAuthRequired(rejection)
+      ? new AcpRunFailure({ stage: startupStage, category: 'authentication' }, rejection, spec)
+      : rejection)
     request.signal.removeEventListener('abort', onAbort)
     const cancelledBeforeCleanup = flags.cancelled
     // A child closing its protocol stream can precede whole-range exit
@@ -513,31 +656,29 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
     const observedOutcome = !cancelledBeforeCleanup && !(error instanceof AcpRunFailure)
       ? await observeProcessOutcome()
       : undefined
+    const failure = error instanceof AcpRunFailure
+      ? error
+      : startupFailure(error, startupStage, observedOutcome, spec)
     const startup = cancelledBeforeCleanup
       ? { kind: 'cancelled' } as const
-      : {
-        kind: 'failed',
-        failure: error instanceof AcpRunFailure
-          ? error
-          : startupFailure(error, startupStage, observedOutcome),
-      } as const
+      : { kind: 'failed', failure } as const
     if (startup.kind === 'cancelled') {
       // Local cancellation owns the startup outcome; only cleanup failure is
       // reported below when teardown itself rejects.
     } else {
       reportFailure(spec, error instanceof AcpRunFailure
         ? error.cause
-        : processFailure ?? error)
+        : processFailure ?? error, failure)
     }
     try {
       await disposeProcess()
     } catch (cleanupError: unknown) {
-      reportFailure(spec, cleanupError)
       const cleanupFailure = new AcpRunFailure({
         stage: 'teardown',
         category: processOutcome === undefined ? 'unknown' : 'process-exit',
         ...(processOutcome === undefined ? {} : { outcome: processOutcome }),
-      }, cleanupError)
+      }, cleanupError, spec)
+      reportFailure(spec, cleanupError, cleanupFailure)
       if (startup.kind === 'cancelled') {
         throw new AggregateError([cleanupFailure], cleanupFailure.message)
       }
@@ -557,19 +698,33 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
   if (sessionId === undefined) throw new Error('unreachable: ACP startup fulfilled without a session id')
   const remoteSessionId = sessionId
 
+  const promptFailureFacts = async (error: unknown): Promise<AcpFailureFacts> => {
+    if (flags.violation !== undefined) return flags.violation.facts
+    if (isAuthRequired(error)) return { stage: 'prompt', category: 'authentication' }
+    const outcome = await observeProcessOutcome(request.signal)
+    return outcome === undefined
+      ? { stage: 'prompt', category: 'transport' }
+      : { stage: 'process', category: 'process-exit', outcome }
+  }
   let diagnostic: string | undefined
   const result: Promise<SubagentResult> = settleRunResult({
     attempt: async (): Promise<SubagentResult> => {
       try {
+        flags.prompted = true
         const promptResult = await Promise.race([
           agent.request(methods.agent.session.prompt, {
             sessionId: remoteSessionId,
             prompt: toAcpPrompt(request.prompt),
+          }).then((answer) => {
+            // A breach read before this point settles the race first; a later one reaches the Host log only.
+            flags.answered = true
+            return answer
           }),
+          violated.promise,
           cancelSettled.then((): never => { throw new Error('subagent cancelled while the ACP prompt was running') }),
         ])
         const stopReason = acpStopReason(promptResult.stopReason)
-        diagnostic = terminalFailure(promptResult.stopReason, latestPermission)
+        diagnostic = terminalFailure(promptResult.stopReason, latestPermission, spec)
         return {
           output: collectOutput(),
           ...(diagnostic === undefined ? {} : { diagnostic }),
@@ -577,11 +732,9 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
         }
       } catch (error: unknown) {
         if (!flags.cancelled) {
-          const outcome = await observeProcessOutcome(request.signal)
-          const facts = outcome === undefined
-            ? { stage: 'prompt', category: 'transport' } as const
-            : { stage: 'process', category: 'process-exit', outcome } as const
-          diagnostic = diagnosticText(facts, latestPermission)
+          const facts = await promptFailureFacts(error)
+          diagnostic = diagnosticText(facts, spec, latestPermission)
+          if (guard !== undefined) throw flags.violation ?? new AcpRunFailure(facts, processFailure ?? error, spec)
         }
         throw processFailure ?? error
       }
@@ -606,12 +759,13 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
         // this backend uses a wider EOF grace before process termination.
         await disposeProcess()
       } catch (error: unknown) {
-        reportFailure(spec, error)
-        throw new AcpRunFailure({
+        const failure = new AcpRunFailure({
           stage: 'teardown',
           category: processOutcome === undefined ? 'unknown' : 'process-exit',
           ...(processOutcome === undefined ? {} : { outcome: processOutcome }),
-        }, error)
+        }, error, spec)
+        reportFailure(spec, error, failure)
+        throw failure
       }
     },
   })

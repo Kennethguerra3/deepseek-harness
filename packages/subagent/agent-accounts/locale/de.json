@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Konten der Agenten-CLIs",
-    "description": "Zeigt, ob Claude Code, Codex und Antigravity angemeldet sind, und nennt den Anmeldebefehl, wenn ein Subagenten-Lauf ohne Anmeldung fehlschlägt."
+    "description": "Zeigt, ob die Agenten-CLIs, die dsh ausführt, etwa Claude Code, angemeldet sind, und nennt den Anmeldebefehl, wenn ein Subagenten-Lauf ohne Anmeldung fehlschlägt."
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-agent-accounts",
-  "description": "Shows whether the agent CLIs that dsh runs, such as Claude Code, Codex, and Antigravity, are signed in, and names the sign-in command when a run fails while signed out",
+  "description": "Shows whether the agent CLIs that dsh runs, such as Claude Code, are signed in, and names the sign-in command when a run fails while signed out",
   "version": "0.4.0-rc.1",
   "publishConfig": {
     "access": "public"
@@ -40,7 +40,7 @@
   "files": [
     "locale/*.json",
     "lib/index.js",
-    "lib/types/claude-code.js",
+    "lib/types/**/*.js",
     "lib/types/**/*.d.ts",
     "lib/types/**/*.d.ts.map",
     "lib/**/*.js.map",

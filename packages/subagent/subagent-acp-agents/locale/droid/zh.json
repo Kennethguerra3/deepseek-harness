@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Factory Droid 子智能体（未验证）",
+    "description": "将只读任务委派给本机安装并使用你自己的套餐登录的 Factory Droid。dsh 尚未用此 CLI 实际测试。"
+  }
+}

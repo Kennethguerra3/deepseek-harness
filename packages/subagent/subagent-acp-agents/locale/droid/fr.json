@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Sous-agent Factory Droid (non vérifié)",
+    "description": "Délègue une tâche en lecture seule à Factory Droid, installé sur cet ordinateur et connecté avec votre propre abonnement. dsh n’a pas encore été testé avec cette CLI."
+  }
+}

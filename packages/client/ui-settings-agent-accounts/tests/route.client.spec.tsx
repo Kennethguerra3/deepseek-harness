@@ -341,6 +341,8 @@ describe('the route on the agent accounts page', () => {
     ['another method', { state: 'signed-in' }, 'Signed in', 'warning', /signed in with something other than a Claude subscription/u, true],
     ['no sign-in', { state: 'signed-out' }, 'Not signed in', 'error', /choose your Claude subscription, then check again/u, true],
     ['an unfinished check', { state: 'unknown' }, 'Couldn\'t check the sign-in', 'warning', /The sign-in check didn't finish/u, false],
+    ['a missing CLI', { state: 'not-installed' }, 'Not installed', 'idle', /isn't installed on the computer/u, false],
+    ['a CLI that cannot report', { state: 'unverifiable' }, 'Installed, sign-in can\'t be checked', 'idle', /has no command that reports/u, true],
     ['a subscription', { state: 'signed-in', method: 'subscription', plan: 'max' }, 'Signed in', 'done', undefined, false],
   ] as const)('describes %s as the route sees it, not as a subagent', async (_name, status, state, dot, hint, command) => {
     const { slots, list, listBundles } = await bench()

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "ACP エージェント CLI サブエージェント",
+    "description": "このコンピューターにインストールされ、ご自身のプランでサインインした GitHub Copilot、Grok Build、Factory Droid、OpenCode に、読み取り専用の単独タスクを委派します。使用する CLI の行を有効にしてください。各 CLI は dsh のサンドボックスの外でご利用のアカウントの権限で実行され、CLI 自身のフック、プラグイン、MCP サーバーは動作することがあります。"
+  }
+}

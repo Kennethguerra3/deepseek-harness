@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Agent CLI accounts",
-    "description": "Shows whether Claude Code, Codex, and Antigravity are signed in, and names the sign-in command when a subagent run fails while signed out."
+    "description": "Shows whether the agent CLIs that dsh runs, such as Claude Code, are signed in, and names the sign-in command when a subagent run fails while signed out."
   }
 }

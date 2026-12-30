@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Subagente GitHub Copilot",
+    "description": "Delega uma tarefa somente leitura ao GitHub Copilot, instalado neste computador e conectado com o seu próprio plano. Ele é executado fora do sandbox do dsh."
+  }
+}

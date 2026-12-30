@@ -195,10 +195,12 @@ export function readWorkspaceManifests(repositoryRoot: string): WorkspaceManifes
 }
 
 /** Independently mountable Loader entries and their module filenames. */
-const loaderRows = new Map([
-  ['@deepseek-ai/dsh-auxiliary-model', { subpath: 'slot', entry: 'slot' }],
-  ['@deepseek-ai/dsh-llm-pi-ai', { subpath: 'provider', entry: 'provider-row' }],
-  ['@deepseek-ai/dsh-mcp-manager', { subpath: 'server', entry: 'server-row' }],
+const loaderRows: ReadonlyMap<string, readonly { readonly subpath: string; readonly entry: string }[]> = new Map([
+  ['@deepseek-ai/dsh-auxiliary-model', [{ subpath: 'slot', entry: 'slot' }]],
+  ['@deepseek-ai/dsh-llm-pi-ai', [{ subpath: 'provider', entry: 'provider-row' }]],
+  ['@deepseek-ai/dsh-mcp-manager', [{ subpath: 'server', entry: 'server-row' }]],
+  // One row per agent CLI, so that each has its own name on the Plugins page.
+  ['@deepseek-ai/dsh-subagent-acp-agents', ['copilot', 'grok', 'droid', 'opencode'].map(cli => ({ subpath: cli, entry: cli }))],
 ])
 
 const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
@@ -274,6 +276,10 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   '@deepseek-ai/dsh-sandbox-windows-acl': ['lib/runner.js', 'lib/types-*.js', 'assets'],
   '@deepseek-ai/dsh-skill-badge': ['assets'],
   '@deepseek-ai/dsh-skill-office': ['assets'],
+  // Provider packages start their CLI through this public client entry.
+  '@deepseek-ai/dsh-subagent-acp': ['lib/run.js'],
+  // Grok reads its read-only agent profile from this file at run time.
+  '@deepseek-ai/dsh-subagent-acp-agents': ['grok-read-only.md'],
   '@deepseek-ai/dsh-subprocess': ['lib/control.js'],
   // The execution host daemon is copied alone to another machine as its own bundle.
   '@deepseek-ai/dsh-exec-host': ['lib/daemon.js'],
@@ -353,10 +359,10 @@ export function expectedDshPackageFiles(manifest: PackageManifest, detailFiles: 
   const browserClient = exportDefault(manifest, './client')
   const bundle = manifest.dsh?.bundle
   const bundleFiles = bundle === undefined ? [] : bundlePatchFiles(bundle).map(file => file.replace(/^\.\//, ''))
-  const row = loaderRows.get(manifest.name ?? '')
+  const rows = loaderRows.get(manifest.name ?? '') ?? []
   const extras = [
     ...bundleFiles,
-    ...row ? [`lib/${row.entry}.js`] : [],
+    ...rows.map(row => `lib/${row.entry}.js`),
     ...(manifest.name ? packageFileExtras[manifest.name] ?? [] : []),
   ]
   const targets = (value: ExportTarget | undefined): string[] => typeof value === 'string' ? [value]
@@ -644,8 +650,7 @@ export function checkWorkspaceManifest({ dir, manifest }: WorkspaceManifest): st
       && !hasExportPair(manifest, './pipeline', './lib/types/pipeline.d.ts', './lib/pipeline.js')) {
       errors.push(`${label}: exports["./pipeline"] must expose lib/types/pipeline.d.ts and lib/pipeline.js`)
     }
-    const row = loaderRows.get(manifest.name)
-    if (row) {
+    for (const row of loaderRows.get(manifest.name) ?? []) {
       const key = `./${row.subpath}`
       const types = `lib/types/${row.entry}.d.ts`
       const runtime = `lib/${row.entry}.js`

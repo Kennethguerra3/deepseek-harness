@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "OpenCode-Subagent",
+    "description": "Delegiert eine schreibgeschützte Aufgabe an OpenCode, das auf diesem Computer installiert und mit Ihrem eigenen Tarif angemeldet ist. Es läuft außerhalb der dsh-Sandbox."
+  }
+}

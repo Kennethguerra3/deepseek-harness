@@ -174,6 +174,7 @@ describe('the agent accounts page', () => {
     [{ state: 'signed-in', method: 'api-key' }, 'Signed in', 'API key', /bill the vendor's API account/u],
     [{ state: 'signed-in' }, 'Signed in', 'Other', undefined],
     [{ state: 'unknown' }, 'Status unknown', undefined, /Subagent runs still start/u],
+    [{ state: 'not-installed' }, 'Not installed', undefined, /isn't installed on the computer where dsh runs/u],
   ] as const)('describes %j', async (status, state, method, hint) => {
     const { slots, list } = await bench()
     list.mockResolvedValue(ok({ accounts: [claude(status)] }))
@@ -184,6 +185,17 @@ describe('the agent accounts page', () => {
     else expect(within(card).getByText(method)).toBeTruthy()
     if (hint !== undefined) expect(within(card).getByText(hint)).toBeTruthy()
     expect(within(card).queryByText('claude auth login')).toBeNull()
+  })
+
+  it('shows the sign-in command of a CLI that cannot report its sign-in', async () => {
+    const { slots, list } = await bench()
+    list.mockResolvedValue(ok({ accounts: [codex({ state: 'unverifiable' })] }))
+    render(slots.renderSlot('root', {}))
+    const card = await screen.findByRole('listitem', { name: 'Codex' })
+    expect(within(card).getByText('Installed, sign-in can\'t be checked')).toBeTruthy()
+    expect(within(card).getByText(/has no command that reports its sign-in/u)).toBeTruthy()
+    expect(within(card).getByText('codex login')).toBeTruthy()
+    expect(within(card).queryByText('Sign-in method')).toBeNull()
   })
 
   it('checks one CLI again and says so when the check does not reach the Host', async () => {

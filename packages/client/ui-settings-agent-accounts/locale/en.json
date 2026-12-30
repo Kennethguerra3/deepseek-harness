@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Agent accounts settings",
-    "description": "Shows in Settings whether the Claude Code, Codex, and Antigravity CLIs are signed in, and how."
+    "description": "Shows in Settings whether the agent CLIs that dsh runs, such as Claude Code, are signed in, and how."
   }
 }

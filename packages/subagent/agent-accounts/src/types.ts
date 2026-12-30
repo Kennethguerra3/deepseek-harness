@@ -40,6 +40,13 @@ export type AgentAccountStatus =
   | { readonly state: 'signed-in'; readonly method?: AgentAccountMethod; readonly plan?: string }
   /** The CLI has no sign-in; its runs fail unless a project supplies its own credentials. */
   | { readonly state: 'signed-out' }
+  /** The provider found no executable of the CLI on this computer. */
+  | { readonly state: 'not-installed' }
+  /**
+   * The CLI is installed and has no command that reports its sign-in without starting one, so only a run can tell.
+   * Its provider's status command checks that the CLI starts, such as `--version`.
+   */
+  | { readonly state: 'unverifiable' }
   /** The status command could not run, did not finish, or reported output the provider does not recognize. */
   | { readonly state: 'unknown' }
 
@@ -91,7 +98,7 @@ export interface AgentCliAccountProvider {
    * @param signal - aborted when the registry unloads or the check's deadline elapses, which end the wait for this
    *   lookup too.
    * @returns the fixed command, or undefined when the CLI's executable is not installed for this platform; the check
-   *   then reports `unknown`.
+   *   then reports `not-installed`.
    */
   statusCommand(signal: AbortSignal): AgentCliStatusCommand | undefined | Promise<AgentCliStatusCommand | undefined>
   /**

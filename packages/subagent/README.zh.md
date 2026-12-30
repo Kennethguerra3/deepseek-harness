@@ -31,7 +31,8 @@ subagent 包家族让 agent（智能体）将任务委派给子 agent、继续�
 | [`subagent-codex/`](subagent-codex/README.zh.md) | 经官方 app-server 协议运行真实 Codex 子 agent | 注册到 `ctx.subagents` |
 | [`subagent-claude-code/`](subagent-claude-code/README.zh.md) | 经官方 Agent SDK 运行真实 Claude Code 子 agent | 注册到 `ctx.subagents` |
 | [`subagent-antigravity/`](subagent-antigravity/README.zh.md) | 以无头模式运行已安装的 Antigravity CLI 作为子 agent | 注册到 `ctx.subagents` |
-| [`agent-accounts/`](agent-accounts/README.zh.md) | 读取 Claude Code、Codex 和 Antigravity CLI 的登录状态，并在其未登录时解释失败的运行 | `ctx.agentAccounts` |
+| [`subagent-acp-agents/`](subagent-acp-agents/README.zh.md) | 经 ACP 将已安装的 GitHub Copilot、Grok Build、Factory Droid 或 OpenCode CLI 作为只读子 agent 运行 | 注册到 `ctx.subagents` |
+| [`agent-accounts/`](agent-accounts/README.zh.md) | 读取各提供方所注册智能体 CLI 的状态，并在其未登录时解释失败的运行 | `ctx.agentAccounts` |
 | [`subagent-dsh-sdk/`](subagent-dsh-sdk/README.zh.md) | 经 TypeScript SDK 运行进程外 Harness 子 agent | 注册到 `ctx.subagents` |
 | [`tool-subagent/`](tool-subagent/README.zh.md) | 向模型公开委派 | 注册到 `ctx.tools` |
 | [`tool-subagent-control/`](tool-subagent-control/README.zh.md) | 向模型提供向相邻 agent 发送消息、中断工作和列出子级状态的操作 | 注册到 `ctx.tools` |

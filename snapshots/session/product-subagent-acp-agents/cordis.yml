@@ -1,0 +1,36 @@
+# Add the four agent CLI providers, turned on, with their one-shot tools to the
+# shipped composition. The model is told not to call them; the scenario pins the
+# assembled request schemas without starting any CLI.
+- insert:
+    - id: subagent-copilot
+      name: '@deepseek-ai/dsh-subagent-acp-agents/copilot'
+    - id: tool-subagent-copilot
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: copilot
+        toolName: subagent_copilot
+        maxDepth: provider-managed
+    - id: subagent-grok
+      name: '@deepseek-ai/dsh-subagent-acp-agents/grok'
+    - id: tool-subagent-grok
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: grok
+        toolName: subagent_grok
+        maxDepth: provider-managed
+    - id: subagent-droid
+      name: '@deepseek-ai/dsh-subagent-acp-agents/droid'
+    - id: tool-subagent-droid
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: droid
+        toolName: subagent_droid
+        maxDepth: provider-managed
+    - id: subagent-opencode
+      name: '@deepseek-ai/dsh-subagent-acp-agents/opencode'
+    - id: tool-subagent-opencode
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: opencode
+        toolName: subagent_opencode
+        maxDepth: provider-managed

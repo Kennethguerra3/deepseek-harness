@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "GitHub Copilot 子智能体",
+    "description": "将只读任务委派给本机安装并使用你自己的套餐登录的 GitHub Copilot。它在 dsh 沙箱之外运行。"
+  }
+}

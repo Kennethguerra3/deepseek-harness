@@ -1,0 +1,26 @@
+# The shipped rows with every provider turned on, over the headless profile.
+# No model or product process starts in this test.
+- id: headless-startup
+  disabled: true
+
+- id: headless-runner
+  disabled: true
+
+- insert:
+    - id: fixture
+      name: './fixture.ts'
+
+- id: subagent-copilot
+  disabled: false
+
+- id: subagent-grok
+  disabled: false
+
+- id: subagent-droid
+  disabled: false
+
+- id: sandbox-policy
+  inject: []
+  config:
+    mode: !!js process.env.DSH_PERMISSION_MODE ?? 'workspace-write'
+    workspaceRoot: !!js process.cwd()

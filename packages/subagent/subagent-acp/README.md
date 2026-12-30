@@ -64,13 +64,19 @@ A DeepSeek Harness child uses the product launcher and an explicit absolute `DSH
 
 A successful run returns the child's final streamed assistant text as the result output. The child's session, model, and tools come from the child process itself — the parent supplies only the task and the working directory. The stop reason maps `end_turn` to `completed`, `max_tokens` to `max-tokens`, `refusal` to `refusal`, `cancelled` to `aborted`, and every other value to `error`. A failed published run preserves partial assistant text in `output` and returns safe structured detail separately in `diagnostic`.
 
+<a id="failure-and-recovery"></a>
 ### Failure and recovery
 
 A spawn, initialization, or new-session failure rejects before publication, ordinarily after the managed range is proven quiescent. If cleanup also fails, the rejection preserves ordered safe startup and teardown facts without claiming whole-range quiescence. Non-cancellation errors expose only fixed provider, stage, and category facts; the original failure stays on the internal cause chain and in Host diagnostics. After publication, a prompt, transport, or early-process failure resolves as `error` with a safe diagnostic, while local cancellation resolves as `aborted` without failure detail.
 
+<a id="start-a-guarded-run"></a>
+### Start a guarded run
+
+Another provider package can start its own CLI with the same client through the `@deepseek-ai/dsh-subagent-acp/run` entry. `startAcpRun(request, spec)` takes the command, directory, environment, and termination graces; `product` names the CLI in failures, and `signInCommand` is the command a failed sign-in tells the user to run. An optional `guard` checks what the child reports: `allowedToolKinds`, the session options it must report in `requiredConfig`, and the bounds `maxMessageBytes` and `maxOutputLength`. A tool call counts as run from the first report that says so, whatever later updates leave out. The first report outside the guard, or a session update that cannot be read, fails the run and terminates the child. A report read after the child answered still terminates the child; the run has already settled, so only `onError` receives the failure. A guarded run leaves out text the child sends before the task and output that is no protocol message, drops the child's stderr, and gives `onError` an Error whose message holds only the safe facts. The guard detects and does not prevent: a child that acts without reporting it is not stopped. [ACP agent CLIs](../subagent-acp-agents/README.md) is the consumer. The `@deepseek-ai/dsh-subagent-acp` plugin sets no guard.
+
 ### Safe diagnostics
 
-A generic diagnostic uses one fixed line: `Subagent failure (provider: ACP; stage: <stage>; category: <category>; ...)`. Optional stop reason, exit code, and signal come only from closed protocol or managed-process facts. Stderr, exception text, task content, tool input, paths, environment values, credentials, and protocol payloads never enter the diagnostic; the shared result boundary limits it to 4096 UTF-8 bytes. A non-completed run that requested permission can add one fixed policy, tool-kind, and decision line. Successful runs and local cancellation omit it.
+A generic diagnostic uses one fixed line: `Subagent failure (provider: ACP; stage: <stage>; category: <category>; ...)`. A provider built on the `run` entry puts its fixed product name in place of `ACP`. Category `authentication` means the child answered that it needs a sign-in; `forbidden-tool`, `session-config`, and `output-limit` come only from a guarded run. Optional stop reason, tool kind, exit code, and signal come only from closed protocol or managed-process facts. Stderr, exception text, task content, tool input, paths, environment values, credentials, and protocol payloads never enter the diagnostic; the shared result boundary limits it to 4096 UTF-8 bytes. A non-completed run that requested permission can add one fixed policy, tool-kind, and decision line. Successful runs and local cancellation omit it.
 
 -----
 
@@ -111,6 +117,7 @@ Read these pages when the package-level contract is not enough. They move from t
 
 - [Subagent subsystem](../../../docs/subsystems/subagent.md) — the service contract, provider contract, and terminal result semantics.
 - [dsh-subagent seam](../subagent/README.md) — the registry and start API this provider registers on.
+- [ACP agent CLIs](../subagent-acp-agents/README.md) — ready-made read-only providers over installed agent CLIs.
 - [Agent Client Protocol automation server](../../acp/acp/README.md) — the automation-only server this provider drives as a client.
 - [dsh-subprocess seam](../../subprocess/subprocess/README.md) — the process-spawn and teardown machinery behind each run.
 - [Generated configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-subagent-acp) — every accepted config field and its source declaration.

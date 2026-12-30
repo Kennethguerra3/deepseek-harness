@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Subagente Grok Build",
+    "description": "Delega uma tarefa somente leitura ao Grok Build, instalado neste computador e conectado com o seu próprio plano. Ele é executado fora do sandbox do dsh."
+  }
+}

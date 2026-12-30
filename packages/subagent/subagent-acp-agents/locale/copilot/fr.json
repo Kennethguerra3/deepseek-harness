@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Sous-agent GitHub Copilot",
+    "description": "Délègue une tâche en lecture seule à GitHub Copilot, installé sur cet ordinateur et connecté avec votre propre abonnement. Il s’exécute hors du bac à sable de dsh."
+  }
+}

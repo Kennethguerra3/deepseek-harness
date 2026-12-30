@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "GitHub Copilot subagent",
+    "description": "Delegate a read-only task to GitHub Copilot, installed on this computer and signed in with your own plan. It runs outside dsh's sandbox."
+  }
+}

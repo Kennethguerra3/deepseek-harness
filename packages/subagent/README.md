@@ -31,7 +31,8 @@ The subagent package family lets an agent delegate a task to a child, continue t
 | [`subagent-codex/`](subagent-codex/README.md) | Runs a real Codex child through the official app-server protocol | registers on `ctx.subagents` |
 | [`subagent-claude-code/`](subagent-claude-code/README.md) | Runs a real Claude Code child through the official Agent SDK | registers on `ctx.subagents` |
 | [`subagent-antigravity/`](subagent-antigravity/README.md) | Runs the installed Antigravity CLI in headless mode as a child | registers on `ctx.subagents` |
-| [`agent-accounts/`](agent-accounts/README.md) | Reads the sign-in status of the Claude Code, Codex, and Antigravity CLIs and explains a failed run while one is signed out | `ctx.agentAccounts` |
+| [`subagent-acp-agents/`](subagent-acp-agents/README.md) | Runs the installed GitHub Copilot, Grok Build, Factory Droid, or OpenCode CLI over ACP as a read-only child | registers on `ctx.subagents` |
+| [`agent-accounts/`](agent-accounts/README.md) | Reads the state of the agent CLIs that providers register and explains a failed run while one is signed out | `ctx.agentAccounts` |
 | [`subagent-dsh-sdk/`](subagent-dsh-sdk/README.md) | Runs an out-of-process Harness child through the TypeScript SDK | registers on `ctx.subagents` |
 | [`tool-subagent/`](tool-subagent/README.md) | Exposes delegation to the model | registers on `ctx.tools` |
 | [`tool-subagent-control/`](tool-subagent-control/README.md) | Exposes adjacent-agent messaging, interrupt, and listing to the model | registers on `ctx.tools` |

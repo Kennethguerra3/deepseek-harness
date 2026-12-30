@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Factory Droid subagent (unverified)",
+    "description": "Delegate a read-only task to Factory Droid, installed on this computer and signed in with your own plan. dsh has not been tested with this CLI yet."
+  }
+}

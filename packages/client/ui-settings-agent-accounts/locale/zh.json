@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "智能体账号设置",
-    "description": "在设置中显示 Claude Code、Codex 和 Antigravity CLI 是否已登录，以及登录方式。"
+    "description": "在设置中显示 dsh 运行的智能体 CLI（例如 Claude Code）是否已登录，以及登录方式。"
   }
 }

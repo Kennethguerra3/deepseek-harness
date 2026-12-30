@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Subagenten für Agenten-CLIs über ACP",
+    "description": "Delegiert eine schreibgeschützte Aufgabe an GitHub Copilot, Grok Build, Factory Droid oder OpenCode, die auf diesem Computer installiert und mit Ihrem eigenen Tarif angemeldet sind. Aktivieren Sie die Zeile jeder CLI, die Sie verwenden. Jede CLI läuft außerhalb der dsh-Sandbox mit den Berechtigungen Ihres Kontos, und ihre eigenen Hooks, Plugins und MCP-Server können weiterhin ausgeführt werden."
+  }
+}

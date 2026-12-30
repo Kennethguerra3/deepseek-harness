@@ -408,6 +408,10 @@ describe('package payload constraints', () => {
     ['packages/llm/auxiliary-model', 'slot', 'slot'],
     ['packages/llm/llm-pi-ai', 'provider', 'provider-row'],
     ['packages/mcp/mcp-manager', 'server', 'server-row'],
+    ['packages/subagent/subagent-acp-agents', 'copilot', 'copilot'],
+    ['packages/subagent/subagent-acp-agents', 'grok', 'grok'],
+    ['packages/subagent/subagent-acp-agents', 'droid', 'droid'],
+    ['packages/subagent/subagent-acp-agents', 'opencode', 'opencode'],
   ])('publishes the %s/%s Loader entry and its locale resources', (dir, subpath, entry) => {
     const manifest = JSON.parse(readFileSync(new URL(`../${dir}/package.json`, import.meta.url), 'utf8')) as WorkspaceManifest['manifest']
     const errorsWith = (change: Partial<WorkspaceManifest['manifest']>): string[] =>

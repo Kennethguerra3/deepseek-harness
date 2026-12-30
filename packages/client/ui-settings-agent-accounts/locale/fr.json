@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Paramètres des comptes des agents",
-    "description": "Indique dans les paramètres si les CLI Claude Code, Codex et Antigravity sont connectées, et comment."
+    "description": "Indique dans les paramètres si les CLI d’agent que dsh exécute, comme Claude Code, sont connectées, et comment."
   }
 }

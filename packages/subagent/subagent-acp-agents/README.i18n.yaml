@@ -1,0 +1,85 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/subagent/subagent-acp-agents/README.md
+/:
+  en: fc3e5208a5c8e331
+  zh: 2ca74b42381f2da6
+/deepseek-ai-dsh-subagent-acp-agents:
+  en: 91cf7cd118413fa7
+  zh: 9bddaee321fb4cdb
+/deepseek-ai-dsh-subagent-acp-agents/summary:
+  en: 99f5904f206f8254
+  zh: 3fc609bab0d0153f
+/deepseek-ai-dsh-subagent-acp-agents/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-subagent-acp-agents/use-this-package:
+  en: eae5fd52572c2dda
+  zh: fb7f0c7fd39ce8cb
+/deepseek-ai-dsh-subagent-acp-agents/use-this-package/installing-the-bundle:
+  en: 874f5c41950e550e
+  zh: 25a41fb8202c7c15
+/deepseek-ai-dsh-subagent-acp-agents/use-this-package/configuration:
+  en: 606429f27c7ac520
+  zh: 214b8557b9990cbe
+/deepseek-ai-dsh-subagent-acp-agents/use-this-package/permissions:
+  en: 570eeb94e759f04d
+  zh: e93b99548bfc9518
+/deepseek-ai-dsh-subagent-acp-agents/use-this-package/what-you-get:
+  en: ab13e8200cd179af
+  zh: 63fc7196d1c1c6f9
+/deepseek-ai-dsh-subagent-acp-agents/use-this-package/failure-and-recovery:
+  en: a69d80cff20198af
+  zh: f8bd5912c0bec211
+/deepseek-ai-dsh-subagent-acp-agents/use-this-package/agent-accounts:
+  en: 25fdcef97e6df7ec
+  zh: 2c474da81f8de777
+/deepseek-ai-dsh-subagent-acp-agents/understand-the-implementation:
+  en: 42b15ac6321706aa
+  zh: 4ed0861911abaf5d
+/deepseek-ai-dsh-subagent-acp-agents/understand-the-implementation/design-concept:
+  en: fb158fb22f5f9cad
+  zh: 113a38fc9a136ed6
+/deepseek-ai-dsh-subagent-acp-agents/understand-the-implementation/source-map:
+  en: 38dab82a825ffd63
+  zh: 1d0b5256eee9b994
+/deepseek-ai-dsh-subagent-acp-agents/understand-the-implementation/command-lines:
+  en: ecde953161159adc
+  zh: 3c4cdb0abaafbebe
+/deepseek-ai-dsh-subagent-acp-agents/further-exploration:
+  en: 9a6b644747702c0a
+  zh: 738e10029ecbf1b2
+/deepseek-ai-dsh-subagent-acp-agents/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-subagent-acp-agents/model-experience/child-request:
+  en: 1796fa78833bfc2b
+  zh: d925d4c0d6c46552
+/deepseek-ai-dsh-subagent-acp-agents/model-experience/child-request/what-the-model-sees:
+  en: a3afd6e2ad1621cd
+  zh: 334e1b6046ccac7a
+/deepseek-ai-dsh-subagent-acp-agents/model-experience/child-request/token-effect:
+  en: cca61d8b6489373c
+  zh: 4b8d826bc905ccf0
+/deepseek-ai-dsh-subagent-acp-agents/model-experience/child-request/kv-cache-effect:
+  en: d3a95f88e7ed4964
+  zh: 2053091919a72e7b
+/deepseek-ai-dsh-subagent-acp-agents/model-experience/parent-scheduling-and-results-indirectly:
+  en: 4c391bb16e3cd380
+  zh: ab3847efe35fa6dc
+/deepseek-ai-dsh-subagent-acp-agents/model-experience/parent-scheduling-and-results-indirectly/what-the-model-sees:
+  en: 6bcbbda35d263da4
+  zh: 1f2798969f0c9636
+/deepseek-ai-dsh-subagent-acp-agents/model-experience/parent-scheduling-and-results-indirectly/token-effect:
+  en: 420da6999b186f4a
+  zh: cea1b037a02ff608
+/deepseek-ai-dsh-subagent-acp-agents/model-experience/parent-scheduling-and-results-indirectly/kv-cache-effect:
+  en: 32dae6d50ece0d8a
+  zh: f0a90cbf822f46c6
+/deepseek-ai-dsh-subagent-acp-agents/known-limitations-and-deferred-work:
+  en: d23cdc14de792476
+  zh: d26cf6a4d33d3031
+/deepseek-ai-dsh-subagent-acp-agents/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: bd8a8936229e035e

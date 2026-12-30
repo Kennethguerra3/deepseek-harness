@@ -265,7 +265,7 @@ describe('AgentAccounts', () => {
     })
   })
 
-  describe('failed checks report unknown and log a reason without output', () => {
+  describe('failed checks report unknown and log a reason without output, and a missing CLI is no failure', () => {
     async function failing(config: Partial<Config> = {}) {
       const harness = await registry({ statusTtlMs: 0, ...config })
       const warn = vi.spyOn(harness.ctx.logger, 'warn').mockImplementation(() => {})
@@ -280,11 +280,9 @@ describe('AgentAccounts', () => {
       const { accounts, warn, subprocess } = await failing()
       const statusCommand = vi.fn((_signal: AbortSignal) => Promise.resolve(undefined))
       const missing = accounts.register(provider(ID, { statusCommand }).value)
-      expect(status(await accounts.list())).toEqual({ state: 'unknown' })
+      expect(status(await accounts.list())).toEqual({ state: 'not-installed' })
       expect(statusCommand).toHaveBeenCalledWith(expect.any(AbortSignal))
-      expect(warn).toHaveBeenLastCalledWith(
-        'agentAccounts: %s status check failed: %s', ID, 'the executable is not installed for this platform',
-      )
+      expect(warn).not.toHaveBeenCalled()
       missing.dispose()
       const failure = Object.assign(new Error('lookup failed in /home/person'), { code: 'LOOKUP_FAILED' })
       accounts.register(provider(ID, { statusCommand: () => Promise.reject(failure) }).value)
@@ -296,10 +294,8 @@ describe('AgentAccounts', () => {
     it('when the executable is missing or the provider cannot build its command or parse the output', async () => {
       const { accounts, warn, subprocess } = await failing()
       const missing = accounts.register(provider(ID, { statusCommand: () => undefined }).value)
-      expect(status(await accounts.list())).toEqual({ state: 'unknown' })
-      expect(warn).toHaveBeenLastCalledWith(
-        'agentAccounts: %s status check failed: %s', ID, 'the executable is not installed for this platform',
-      )
+      expect(status(await accounts.list())).toEqual({ state: 'not-installed' })
+      expect(warn).not.toHaveBeenCalled()
       missing.dispose()
 
       const missingModule = Object.assign(new Error('Cannot find module /home/person/sdk'), { code: 'MODULE_NOT_FOUND' })

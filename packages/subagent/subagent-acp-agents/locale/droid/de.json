@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Factory Droid-Subagent (nicht geprüft)",
+    "description": "Delegiert eine schreibgeschützte Aufgabe an Factory Droid, das auf diesem Computer installiert und mit Ihrem eigenen Tarif angemeldet ist. dsh wurde mit dieser CLI noch nicht getestet."
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Subagente OpenCode",
+    "description": "Delega una tarea de solo lectura a OpenCode, instalado en este equipo y con la sesión de tu propio plan. Se ejecuta fuera del aislamiento de dsh."
+  }
+}

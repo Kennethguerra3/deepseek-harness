@@ -86,7 +86,9 @@ export function createElectronBuilderConfig(
     '**/node_modules/@deepseek-ai/dsh-cua-windows/native/bin/**/*',
     // The animator reads the files its build leaves beside it from disk: the border shader on macOS, and its
     // configuration file on Windows.
-    '**/node_modules/@deepseek-ai/dsh-cua-animations/native/bin/**/*']
+    '**/node_modules/@deepseek-ai/dsh-cua-animations/native/bin/**/*',
+    // The Grok CLI reads its agent profile from disk; ASAR entries are invisible to that process.
+    '**/node_modules/@deepseek-ai/dsh-subagent-acp-agents/grok-read-only.md']
   const windowsSigner = packagesWindows && !unsigned
     ? createWindowsTokenSigner({
         certificateFile: env.DSH_DESKTOP_WINDOWS_CER_FILE,

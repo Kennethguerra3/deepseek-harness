@@ -1,0 +1,101 @@
+{
+  "name": "@deepseek-ai/dsh-subagent-acp-agents",
+  "description": "Read-only one-shot subagent providers over installed agent CLIs that speak the Agent Client Protocol: GitHub Copilot, Grok Build, Factory Droid, and OpenCode",
+  "version": "0.4.0-rc.1",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "directory": "packages/subagent/subagent-acp-agents"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./copilot": {
+      "types": "./lib/types/copilot.d.ts",
+      "default": "./lib/copilot.js"
+    },
+    "./grok": {
+      "types": "./lib/types/grok.d.ts",
+      "default": "./lib/grok.js"
+    },
+    "./droid": {
+      "types": "./lib/types/droid.d.ts",
+      "default": "./lib/droid.js"
+    },
+    "./opencode": {
+      "types": "./lib/types/opencode.d.ts",
+      "default": "./lib/opencode.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./copilot/locale/*.json": "./locale/copilot/*.json",
+    "./grok/locale/*.json": "./locale/grok/*.json",
+    "./droid/locale/*.json": "./locale/droid/*.json",
+    "./opencode/locale/*.json": "./locale/opencode/*.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": [
+    "icon.svg",
+    "locale/*.json",
+    "locale/copilot/*.json",
+    "locale/droid/*.json",
+    "locale/grok/*.json",
+    "locale/opencode/*.json",
+    "lib/index.js",
+    "cordis.patch.yml",
+    "lib/copilot.js",
+    "lib/grok.js",
+    "lib/droid.js",
+    "lib/opencode.js",
+    "grok-read-only.md",
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "src"
+  ],
+  "license": "MIT",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "workspace:~",
+    "@deepseek-ai/dsh-error": "workspace:*",
+    "@deepseek-ai/dsh-subagent": "workspace:*",
+    "@deepseek-ai/dsh-subprocess": "workspace:*",
+    "@deepseek-ai/dsh-timeout": "workspace:*"
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-brand": "workspace:*",
+    "@deepseek-ai/dsh-subagent-acp": "workspace:*",
+    "@deepseek-ai/dsh-tool-subagent": "workspace:*",
+    "@deepseek-ai/schemastery": "workspace:~"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "workspace:~",
+    "@deepseek-ai/dsh-agent-accounts": "workspace:*",
+    "@deepseek-ai/dsh-app-boot": "workspace:*",
+    "@deepseek-ai/dsh-error": "workspace:*",
+    "@deepseek-ai/dsh-llm": "workspace:*",
+    "@deepseek-ai/dsh-loader-smoke": "workspace:*",
+    "@deepseek-ai/dsh-session": "workspace:*",
+    "@deepseek-ai/dsh-session-data-persisted": "workspace:*",
+    "@deepseek-ai/dsh-session-projection": "workspace:*",
+    "@deepseek-ai/dsh-subagent": "workspace:*",
+    "@deepseek-ai/dsh-subprocess": "workspace:*",
+    "@deepseek-ai/dsh-subprocess-local": "workspace:*",
+    "@deepseek-ai/dsh-timeout": "workspace:*",
+    "@deepseek-ai/dsh-tools": "workspace:*"
+  },
+  "icon": "./icon.svg"
+}

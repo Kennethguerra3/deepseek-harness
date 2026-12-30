@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Configurações de contas de agentes",
-    "description": "Mostra nas configurações se as CLIs do Claude Code, do Codex e do Antigravity estão conectadas e como."
+    "description": "Mostra nas configurações se as CLIs de agente que o dsh executa, como o Claude Code, estão conectadas e como."
   }
 }
