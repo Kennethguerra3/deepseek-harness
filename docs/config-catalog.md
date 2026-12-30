@@ -68,7 +68,7 @@ export interface Config {
 export interface Config {
   /** Milliseconds a status answers later reads before the next read runs the status command again; 0 keeps none. */
   statusTtlMs: number
-  /** Deadline in milliseconds of one status command, including its process exit. */
+  /** Deadline in milliseconds of one status check: the lookup of the CLI, its status command, and the process exit. */
   statusTimeoutMs: number
 }
 ```
@@ -342,6 +342,20 @@ export interface Config {
   readonly activityPollIntervalMs: number
   /** Delay before retrying failed owned terminal cleanup. */
   readonly cleanupRetryMs: number
+  /**
+   * OSC 133/7 startup scripts for user terminals and command-block tracking. The schema always supplies it;
+   * a programmatic Config without it behaves as `enabled: false`.
+   */
+  readonly shellIntegration?: {
+    /** Inject the startup script into PowerShell and bash user terminals and track blocks; false leaves launches and frames unchanged. */
+    enabled: boolean
+    /** Retained blocks per terminal. */
+    maxBlocks: number
+    /** UTF-8 bytes of command text kept per block. */
+    maxCommandBytes: number
+    /** UTF-8 bytes returned by one block text read. */
+    maxBlockTextBytes: number
+  }
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-api-terminal-controller -->
@@ -5342,6 +5356,51 @@ export type PermissionPolicy = 'allow' | 'reject'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-subagent-acp -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-subagent-antigravity -->
+<a id="deepseek-aidsh-subagent-antigravity"></a>
+
+## `@deepseek-ai/dsh-subagent-antigravity`
+
+- `inject`: `subagents` · `subprocess`
+- `source`: [`packages/subagent/subagent-antigravity/src/index.ts`](../packages/subagent/subagent-antigravity/src/index.ts)
+
+```ts config-catalog
+/** CLI location, model, mode, output limits, environment, and process-release settings of one Antigravity provider. */
+export interface Config {
+  /**
+   * Provider name on `ctx.subagents`; each mounted instance needs its own. `llm-claude-code` is rejected: the Claude
+   * Code model route shows its sign-in in Settings under that id.
+   */
+  providerName: string
+  /** The Antigravity CLI: an absolute path, or a name to look up on `PATH`. */
+  executable: string
+  /**
+   * Model slug fixed for this instance, as `agy models` lists it; omitted to use the CLI's own setting. A value that
+   * could be read as a command-line option is rejected.
+   */
+  model?: string
+  /**
+   * Execution mode fixed for this instance: `accept-edits` approves edits of workspace files, and `auto` also approves
+   * what the CLI runs inside its terminal sandbox. Omitted for read-only runs: they cannot edit files, run commands,
+   * open web pages, or call MCP tools, whatever the CLI's own settings allow, and end when they use another tool that
+   * does more than read. Hooks the user or the workspace configured for the CLI run in every mode.
+   */
+  mode?: AntigravityMode
+  /** Explicit environment entries layered over the credential-scrubbed parent environment. */
+  env: Record<string, string>
+  /** Grace in milliseconds between the termination tiers of a CLI process. */
+  disposeGraceMs: number
+  /** Longest event line accepted from the CLI, in UTF-16 code units; a run that exceeds it fails. */
+  maxEventLength: number
+  /** Longest answer text accepted from the CLI, in UTF-16 code units; a run that exceeds it fails. */
+  maxAnswerLength: number
+}
+
+/** One {@link ANTIGRAVITY_MODES} value. */
+export type AntigravityMode = typeof ANTIGRAVITY_MODES[number]
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-subagent-antigravity -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-subagent-claude-code -->
 <a id="deepseek-aidsh-subagent-claude-code"></a>
 
@@ -5353,7 +5412,10 @@ export type PermissionPolicy = 'allow' | 'reject'
 ```ts config-catalog
 /** Deployment-owned model, permission, environment, and process-release settings. */
 export interface Config {
-  /** Provider name on `ctx.subagents` (default `claude-code`). */
+  /**
+   * Provider name on `ctx.subagents` (default `claude-code`). `llm-claude-code` is rejected: the Claude Code model
+   * route shows its sign-in in Settings under that id.
+   */
   providerName?: string
   /** Native Claude model fixed for this instance; omitted to inherit Claude settings. */
   model?: string

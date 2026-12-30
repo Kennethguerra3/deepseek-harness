@@ -5847,6 +5847,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['RemoteError `terminal/unavailable` when the terminal is missing or closes before the screen is read.'],
       },
       {
+        signature: '@Remote async blockText(agent: Agent, id: WebTerminalId, sequence: number, part: TerminalBlockPart): Promise<TerminalScreenPage>',
+        description: 'Read the typed command or the output of one command block from the Host screen.',
+        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'id', description: 'terminal identity.' }, { name: 'sequence', description: 'block ordinal from a frame\'s `blocks`.' }, { name: 'part', description: 'command or output.' }],
+        returns: 'the text bounded by `shellIntegration.maxBlockTextBytes`, keeping the newest bytes.',
+        throws: ['RemoteError `gateway/bad-request` for an invalid sequence or part.', 'RemoteError `terminal/block-unavailable` when the block is unknown, has no command, or its rows are gone.', 'RemoteError `terminal/unavailable` when the terminal is missing or closes before the screen is read.'],
+      },
+      {
         signature: 'inspectActivity(agent: Agent, id: WebTerminalId): Promise<\'idle\' | \'busy\' | \'unknown\'>',
         description: 'Observe whether a Session terminal\'s shell is running a command.',
         parameters: [{ name: 'agent', description: 'Session owner.' }, { name: 'id', description: 'terminal identity.' }],
@@ -8011,7 +8018,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AgentCliAccountProvider',
-    declaration: 'export interface AgentCliAccountProvider {\n    readonly id: AgentCliId;\n    readonly product: string;\n    readonly loginCommand: string;\n    readonly configDirVariable: string;\n    readonly customConfigDir: boolean;\n    statusCommand(): AgentCliStatusCommand | undefined;\n    readStatus(output: AgentCliStatusOutput): AgentAccountStatus;\n}',
+    declaration: 'export interface AgentCliAccountProvider {\n    readonly id: AgentCliId;\n    readonly product: string;\n    readonly loginCommand: string;\n    readonly configDirVariable: string;\n    readonly customConfigDir: boolean;\n    statusCommand(signal: AbortSignal): AgentCliStatusCommand | undefined | Promise<AgentCliStatusCommand | undefined>;\n    readStatus(output: AgentCliStatusOutput): AgentAccountStatus;\n}',
   },
   {
     name: 'AgentCliId',
@@ -14102,6 +14109,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface TerminalBackendSpawnSpec extends TerminalSpawnRequest {\n    sessionId: TerminalSessionIdValue;\n    owner: Agent;\n    signal?: AbortSignal;\n}',
   },
   {
+    name: 'TerminalBlock',
+    declaration: 'export interface TerminalBlock {\n    readonly sequence: number;\n    readonly command?: {\n        readonly text: string;\n        readonly truncated: boolean;\n    };\n    readonly cwd?: string;\n    readonly startedAt: number;\n    readonly outcome?: {\n        readonly endedAt: number;\n        readonly exitCode?: number;\n    };\n    readonly position?: TerminalBlockPosition;\n}',
+  },
+  {
+    name: 'TerminalBlockPart',
+    declaration: 'export type TerminalBlockPart = \'command\' | \'output\';',
+  },
+  {
+    name: 'TerminalBlockPosition',
+    declaration: 'export interface TerminalBlockPosition {\n    readonly prompt: number;\n    readonly output: number;\n    readonly end?: number;\n}',
+  },
+  {
+    name: 'TerminalBlockUpdate',
+    declaration: 'export interface TerminalBlockUpdate {\n    readonly changed: readonly TerminalBlock[];\n    readonly oldest: number;\n}',
+  },
+  {
     name: 'TerminalCallView',
     declaration: 'export interface TerminalCallView {\n    card: \'terminal\';\n    title: string;\n    description?: string;\n    cwd?: string;\n}',
   },
@@ -14115,7 +14138,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TerminalFrame',
-    declaration: 'export type TerminalFrame = {\n    readonly type: \'snapshot\';\n    readonly sequence: number;\n    readonly screen: string;\n    readonly info: WebTerminalInfo;\n    readonly writable: boolean;\n    readonly inputWindow?: RemoteUplinkWindow;\n} | {\n    readonly type: \'output\';\n    readonly sequence: number;\n    readonly data: string;\n} | {\n    readonly type: \'state\';\n    readonly info: WebTerminalInfo;\n    readonly writable: boolean;\n} | {\n    readonly type: \'ack\';\n    readonly sequence: number;\n    readonly refusal?: \'read-only\' | \'not-running\';\n};',
+    declaration: 'export type TerminalFrame = {\n    readonly type: \'snapshot\';\n    readonly sequence: number;\n    readonly screen: string;\n    readonly info: WebTerminalInfo;\n    readonly writable: boolean;\n    readonly inputWindow?: RemoteUplinkWindow;\n    readonly blocks?: TerminalBlockUpdate;\n} | {\n    readonly type: \'output\';\n    readonly sequence: number;\n    readonly data: string;\n    readonly blocks?: TerminalBlockUpdate;\n} | {\n    readonly type: \'state\';\n    readonly info: WebTerminalInfo;\n    readonly writable: boolean;\n} | {\n    readonly type: \'ack\';\n    readonly sequence: number;\n    readonly refusal?: \'read-only\' | \'not-running\';\n};',
   },
   {
     name: 'TerminalHandBackOutcome',
