@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/subagent/agent-accounts/README.md
 /:
-  en: ec7cc299bba373ad
-  zh: b92a0270e90abda7
+  en: b896466663b1fce2
+  zh: 3843e6e178f2fa53
 /deepseek-ai-dsh-agent-accounts:
   en: 0581857324e9e027
   zh: 7a38ff8105dc2275
 /deepseek-ai-dsh-agent-accounts/summary:
-  en: 7da7f2eb52423c54
-  zh: 0b21b442c66d3888
+  en: bd3ef62a63aa4318
+  zh: 3220fb9ef4cde237
 /deepseek-ai-dsh-agent-accounts/table-of-contents:
   en: d152484eb41ac6b4
   zh: 5b6bd00fce5371c3
@@ -18,26 +18,32 @@
   en: ce7bb1425da698c5
   zh: 2309c23eda2bac78
 /deepseek-ai-dsh-agent-accounts/use-this-package/when-to-choose-it:
-  en: 94d25e1125d80a94
-  zh: e45c4f6efa21870b
+  en: 23472c99a9a97263
+  zh: 208e52cb22aa747b
 /deepseek-ai-dsh-agent-accounts/use-this-package/minimal-configuration:
   en: b7017068b84df6ee
   zh: 06d344aa24e86878
 /deepseek-ai-dsh-agent-accounts/use-this-package/register-a-cli:
-  en: d3b7dbfd87310e4e
-  zh: 9912ee75193513a4
+  en: 34c6c48c3202a019
+  zh: 8589ead2ea694223
+/deepseek-ai-dsh-agent-accounts/use-this-package/register-a-candidate:
+  en: accb52310ce2ef37
+  zh: 0c3af172ca262f6c
 /deepseek-ai-dsh-agent-accounts/use-this-package/status-checks:
   en: 924f881958542dcb
   zh: 1c7c2cef35c73ca8
+/deepseek-ai-dsh-agent-accounts/use-this-package/usage-limits:
+  en: 120e9c4521062cfe
+  zh: c8893a90ecb58d18
 /deepseek-ai-dsh-agent-accounts/use-this-package/the-agentaccounts-remote:
-  en: 4ffeb7204a929790
-  zh: e0d172775edb7bea
+  en: 485348a0c85582ca
+  zh: c408337f3f8f0a00
 /deepseek-ai-dsh-agent-accounts/understand-the-implementation:
-  en: 1ad2816fbb03e538
-  zh: 40e28ec360886c01
+  en: 7b5d852ad13c9204
+  zh: a5a7518d6d8d14fe
 /deepseek-ai-dsh-agent-accounts/further-exploration:
-  en: be10b46f2cdf4e0d
-  zh: d1659881176f5327
+  en: 6d3d55dd30ecfe3a
+  zh: bc6e69c896cb2329
 /deepseek-ai-dsh-agent-accounts/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -60,8 +66,8 @@
   en: 39adedaa18723765
   zh: 0f0c717435dba12c
 /deepseek-ai-dsh-agent-accounts/known-limitations-and-deferred-work:
-  en: 25d762943c55fec1
-  zh: dea0ab0d3b37ce38
+  en: 5764a03b5d6ca5fd
+  zh: 84c8af41ed6b2f4a
 /deepseek-ai-dsh-agent-accounts/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

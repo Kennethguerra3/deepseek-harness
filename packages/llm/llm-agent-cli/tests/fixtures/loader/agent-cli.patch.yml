@@ -1,0 +1,26 @@
+# The shipped rows with three routes turned on, over the headless profile.
+# No model or CLI process starts in this test.
+- id: headless-startup
+  disabled: true
+
+- id: headless-runner
+  disabled: true
+
+- insert:
+    - id: fixture
+      name: './fixture.ts'
+
+- id: llm-agent-cli-copilot
+  disabled: false
+
+- id: llm-agent-cli-grok
+  disabled: false
+
+- id: llm-agent-cli-droid
+  disabled: false
+
+- id: sandbox-policy
+  inject: []
+  config:
+    mode: !!js process.env.DSH_PERMISSION_MODE ?? 'workspace-write'
+    workspaceRoot: !!js process.cwd()

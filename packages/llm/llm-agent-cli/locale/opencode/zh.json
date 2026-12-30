@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "OpenCode（订阅）",
+    "description": "通过本机安装并使用你自己的套餐登录的 CLI，将 OpenCode 添加到模型选择器；请先在终端运行一次 `opencode auth login` 登录。只读：它只能读取和搜索会话的文件夹。使用此模型时，dsh 的工具不可用，dsh 的访问模式也不会传给 CLI。"
+  }
+}

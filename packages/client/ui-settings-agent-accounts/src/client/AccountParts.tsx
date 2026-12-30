@@ -1,26 +1,43 @@
 /**
- * Pieces the agent accounts page and the Claude Code route card share: the sign-in method and a switch's outcome in
- * words, what the route's status shows, and the sign-in command.
+ * Pieces the agent accounts page and the Subscriptions section share: the sign-in method and a switch's outcome in
+ * words, whether a model route registered an entry, what a status shows, the state line, the sign-in command, and the
+ * loading placeholders.
  */
 import {
   Button, CommandText, IconCheckOutlineRegular, IconCopyOutlineRegular, useClipboardCopy, type StateDotState,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { AgentAccountMethod, AgentAccountStatus } from '@deepseek-ai/dsh-agent-accounts/types'
+import type { AgentAccountEntry, AgentAccountMethod, AgentAccountStatus } from '@deepseek-ai/dsh-agent-accounts/types'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
-import type { RouteSwitchOutcome } from './claude-code-route-controller.ts'
+import type { SwitchOutcome } from './activation-controller.ts'
 import type { AgentAccountsLocaleKey } from './locales.ts'
 import css from './AgentAccountsSection.module.css'
 
-/** The page's and the card's translator. */
+/** The page's and the section's translator. */
 export type Translate = PropsLocale<'settings.agentAccounts'>['t']
 
-/** What a switch of the Claude Code model route left to say, as the key of its words. */
+/** What a switch left to say, as the key of its words; each takes the switched product as `{product}`. */
 export const OUTCOME_TEXT = {
-  failed: 'routeSwitchFailed',
-  restart: 'routeRestart',
-  overridden: 'routeOverridden',
-} as const satisfies Record<RouteSwitchOutcome, AgentAccountsLocaleKey>
+  'failed': 'switchFailed',
+  'restart': 'switchRestart',
+  'restart-then-switch': 'switchRestartThenSwitch',
+  'overridden': 'switchOverridden',
+} as const satisfies Record<SwitchOutcome, AgentAccountsLocaleKey>
+
+/**
+ * What a switch left to say, as a status line that reads as an error only when the switch failed.
+ * @param props.outcome - the outcome.
+ * @param props.product - the switched product's name.
+ * @param props.t - the translator.
+ * @returns the notice.
+ */
+export function OutcomeNotice({ outcome, product, t }: {
+  readonly outcome: SwitchOutcome
+  readonly product: string
+  readonly t: Translate
+}) {
+  return <p className={outcome === 'failed' ? css.error : css.hint} role="status">{t(OUTCOME_TEXT[outcome], { product })}</p>
+}
 
 /**
  * Name how a signed-in CLI signed in.
@@ -68,7 +85,7 @@ function routeMethodHint(method: AgentAccountMethod | undefined, t: Translate): 
 }
 
 /**
- * What a status shows when it only says whether the CLI is installed; the route and the subagents share it.
+ * What a status shows when it only says whether the CLI is installed; every view shares it.
  * @param state - the state.
  * @param t - the translator.
  * @returns the view; an installed CLI also names its sign-in command.
@@ -108,6 +125,92 @@ export function routeStatusView(status: AgentAccountStatus | undefined, t: Trans
   }
 }
 
+/** The guidance of a missing sign-in and of an unknown state, which depends on what the CLI's entry stands for. */
+export interface StatusHints {
+  readonly signedOut: AgentAccountsLocaleKey
+  readonly unknown: AgentAccountsLocaleKey
+}
+
+/** The guidance of a CLI apart from any one use of it, as a catalog entry reports it while no plugin runs the CLI. */
+export const CLI_STATUS_HINTS: StatusHints = { signedOut: 'cliSignInHint', unknown: 'routeUnknownHint' }
+
+/**
+ * Whether a model route registered the entry: a route registers its CLI under its plugin name, which is the row that the
+ * catalog's activation of that route turns on.
+ * @param entry - the listed CLI.
+ * @returns true for the entry of a model route, such as Codex's or GitHub Copilot's.
+ */
+export function isRouteEntry(entry: AgentAccountEntry): boolean {
+  return entry.activations?.some(use => use.role === 'route' && use.row === entry.id) === true
+}
+
+/**
+ * What the status of a model route other than Claude Code's shows: a CLI's status apart from any one use, except that a
+ * sign-in other than a subscription warns that the route won't run and names the command that signs in.
+ * @param entry - the route's entry.
+ * @param t - the translator.
+ * @returns the view.
+ */
+export function routeEntryStatusView(entry: AgentAccountEntry, t: Translate): StatusView {
+  const { status } = entry
+  if (status.state !== 'signed-in' || status.method === 'subscription') return statusView(status, CLI_STATUS_HINTS, t)
+  return {
+    dot: 'warning', state: t('signedIn'), method: methodText(status, t),
+    hint: t('routeNotSubscriptionHint', { product: entry.product }), command: true,
+  }
+}
+
+/**
+ * What the status of a CLI shows outside the Claude Code model route.
+ * @param status - the status.
+ * @param hints - the guidance of a missing sign-in and of an unknown state.
+ * @param t - the translator.
+ * @returns the view.
+ */
+export function statusView(status: AgentAccountStatus, hints: StatusHints, t: Translate): StatusView {
+  switch (status.state) {
+    case 'signed-in':
+      return {
+        dot: 'done', state: t('signedIn'), method: methodText(status, t),
+        hint: status.method === 'api-key' ? t('apiKeyHint') : undefined, command: false,
+      }
+    case 'signed-out':
+      return { dot: 'error', state: t('signedOut'), method: t('methodNone'), hint: t(hints.signedOut), command: true }
+    case 'not-installed':
+    case 'unverifiable':
+      return installationView(status.state, t)
+    case 'unknown':
+      return { dot: 'warning', state: t('unknown'), method: undefined, hint: t(hints.unknown), command: false }
+    /* v8 ignore next -- the Host sends only the five status states. */
+    default: return assertNever(status)
+  }
+}
+
+/**
+ * The one line that says whether a CLI is installed and signed in, such as `Installed · Signed in · Subscription (max)`.
+ * @param status - the status; undefined while the Host has not listed the CLI.
+ * @param view - what the status shows.
+ * @param t - the translator.
+ * @returns the line; a status that does not say whether the CLI is installed returns the view's state alone.
+ */
+export function stateLine(status: AgentAccountStatus | undefined, view: StatusView, t: Translate): string {
+  const installed = t('installed')
+  switch (status?.state) {
+    case 'signed-in':
+      return t('stateLine', { installed, signIn: t('routeState', { state: view.state, method: methodText(status, t) }) })
+    case 'signed-out':
+      return t('stateLine', { installed, signIn: view.state })
+    case 'unverifiable':
+      return t('stateLine', { installed, signIn: t('signInUnverifiable') })
+    case 'not-installed':
+    case 'unknown':
+    case undefined:
+      return view.state
+    /* v8 ignore next -- the Host sends only the five status states. */
+    default: return assertNever(status)
+  }
+}
+
 /**
  * The command that signs a CLI in, with a button that copies it.
  * @param props.command - the command, run by the person in a terminal; dsh never runs it.
@@ -129,5 +232,29 @@ export function LoginCommand({ command, product, t }: {
         <span aria-live="polite">{copied ? t('copied') : t('copyCommand')}</span>
       </Button>
     </div>
+  )
+}
+
+/**
+ * Placeholder cards while the first read is pending.
+ * @param props.label - the busy list's accessible name.
+ * @param props.listClass - the list's class, so the placeholders keep the real list's gaps.
+ * @param props.cardClass - each placeholder's class, so it keeps the real card's geometry.
+ * @returns two placeholder cards marked busy for assistive technology.
+ */
+export function CardsSkeleton({ label, listClass, cardClass }: {
+  readonly label: string
+  readonly listClass: string | undefined
+  readonly cardClass: string | undefined
+}) {
+  return (
+    <ul className={listClass} role="status" aria-label={label} aria-busy="true">
+      {[0, 1].map(index => (
+        <li key={index} className={cardClass} aria-hidden="true">
+          <span className={`${css.skeletonBar} ${css.skeletonTitle} ${css.skeletonFill}`} />
+          <span className={`${css.skeletonBar} ${css.skeletonLine} ${css.skeletonFill}`} />
+        </li>
+      ))}
+    </ul>
   )
 }

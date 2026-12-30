@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "OpenCode (subscription)",
+    "description": "Adds OpenCode to the model picker through its CLI installed on this computer and signed in with your own plan; sign in once with `opencode auth login` in a terminal. Read-only: it can only read and search the Session's folder. dsh's tools are not available with this model, and dsh's access mode does not reach the CLI."
+  }
+}

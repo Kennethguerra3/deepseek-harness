@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Factory Droid (Abonnement)",
+    "description": "Fügt der Modellauswahl Factory Droid über seine CLI hinzu, die auf diesem Computer installiert und mit Ihrem eigenen Tarif angemeldet ist; melden Sie sich einmal mit `droid` in einem Terminal an. Schreibgeschützt: Es kann den Sitzungsordner nur lesen und durchsuchen. Die Werkzeuge von dsh sind mit diesem Modell nicht verfügbar, und der Zugriffsmodus von dsh gilt nicht für die CLI."
+  }
+}

@@ -3,29 +3,29 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-settings-agent-accounts/README.md
 /:
-  en: 018c9a32398186fb
-  zh: 477819dd7451a39e
+  en: 89e8639a052703f0
+  zh: 922dc46382333bfe
 /deepseek-ai-dsh-client-ui-settings-agent-accounts:
   en: 3d131e37508d6d90
   zh: 3ee7f19b1ddc5a83
 /deepseek-ai-dsh-client-ui-settings-agent-accounts/summary:
-  en: 4ab274d918869302
-  zh: fe20f41f0990767e
+  en: d690b9d53896cb44
+  zh: e47ce013ff32231b
 /deepseek-ai-dsh-client-ui-settings-agent-accounts/table-of-contents:
   en: d152484eb41ac6b4
   zh: 5b6bd00fce5371c3
 /deepseek-ai-dsh-client-ui-settings-agent-accounts/use-this-package:
-  en: dd3883c072e082cd
-  zh: 9e3871b2eaabde79
-/deepseek-ai-dsh-client-ui-settings-agent-accounts/use-this-package/the-claude-code-subscription-card:
-  en: 0d0ee3aeff7b0fac
-  zh: 4c6c453ec25ee357
+  en: a05fff7c1cde1f77
+  zh: c28f84754d2e0d58
+/deepseek-ai-dsh-client-ui-settings-agent-accounts/use-this-package/the-subscriptions-section:
+  en: 3c1a654167a75b15
+  zh: f1938f73f7141b8a
 /deepseek-ai-dsh-client-ui-settings-agent-accounts/understand-the-implementation:
-  en: 8f796a8ec21ca91e
-  zh: 41441b334ea341fe
+  en: 08e40dcbc806065d
+  zh: e41d8d579b7c2dbc
 /deepseek-ai-dsh-client-ui-settings-agent-accounts/further-exploration:
-  en: c9f80b95827bea25
-  zh: 55c27e6c1f5899e5
+  en: da168b88393f3646
+  zh: 8b70e2845805d234
 /deepseek-ai-dsh-client-ui-settings-agent-accounts/model-experience:
   en: 6b7c6f82ab6c8435
   zh: d8ef2ec10ee4aa6d
@@ -33,8 +33,8 @@
   en: ca75c51c89c2c9b0
   zh: 3fd9a482746d0023
 /deepseek-ai-dsh-client-ui-settings-agent-accounts/known-limitations-and-deferred-work:
-  en: 16d10e703a45d60c
-  zh: ade11f96f0d8bf25
+  en: 058c5cd4b00ccc6e
+  zh: 5e66ea32915c7680
 /deepseek-ai-dsh-client-ui-settings-agent-accounts/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

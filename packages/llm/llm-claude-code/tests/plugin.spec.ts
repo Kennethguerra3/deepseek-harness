@@ -13,7 +13,7 @@ import { childEnvironment, overlayEntries } from '../src/environment.ts'
 import type { ClaudeCodeSdk } from '../src/query.ts'
 import * as Plugin from '../src/index.ts'
 import { ScriptedSubprocess } from '../../../subagent/agent-accounts/tests/scripted-subprocess.ts'
-import { collect, fakeSdk, fakeSpawner, textReply } from './fakes.ts'
+import { collect, fakeSdk, fakeSpawner, message, textReply } from './fakes.ts'
 import type { FakeChild, Script, SpawnerBehavior } from './fakes.ts'
 
 const sdk = vi.hoisted(() => ({ current: undefined as ClaudeCodeSdk | undefined }))
@@ -30,8 +30,11 @@ afterEach(async () => {
   sdk.current = undefined
 })
 
-/** A context with the LLM runtime, a recording subprocess service, and the plugin over a scripted SDK. */
-async function mounted(scripts: Script[], behavior: SpawnerBehavior = {}) {
+/**
+ * A context with the LLM runtime, a recording subprocess service, and the plugin over a scripted SDK; with `withAccounts`,
+ * also the account registry, whose status checks run against the same recording service and end at a 1 ms deadline.
+ */
+async function mounted(scripts: Script[], behavior: SpawnerBehavior = {}, withAccounts = false) {
   const fake = fakeSdk(...scripts)
   sdk.current = fake.sdk
   const spawner = fakeSpawner(behavior)
@@ -56,6 +59,7 @@ async function mounted(scripts: Script[], behavior: SpawnerBehavior = {}) {
   contexts.push(ctx)
   await ctx.plugin(LlmRuntime)
   await ctx.plugin(RecordingSubprocess)
+  if (withAccounts) await ctx.plugin(AgentAccounts, { statusTimeoutMs: 1 })
   const fiber = ctx.plugin(Plugin, Plugin.Config({ displayName: 'Claude (Max)' }))
   await fiber
   return { ctx, fiber, queries: fake.queries, children: spawner.children }
@@ -93,6 +97,22 @@ describe('Claude Code plugin', () => {
     expect(existsSync(directory)).toBe(true)
     await fiber.dispose()
     expect(existsSync(directory)).toBe(false)
+  })
+
+  it('hands the usage limits that a request reports to its registration in ctx.agentAccounts', async () => {
+    const resetsAt = Math.floor(Date.now() / 1000) + 3_600
+    const info = { status: 'allowed_warning', rateLimitType: 'five_hour', utilization: 0.8, resetsAt }
+    const { ctx } = await mounted([{}, { messages: [message({ type: 'rate_limit_event', rate_limit_info: info }), ...textReply('ok')] }], {}, true)
+    vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
+    const before = Date.now()
+    await collect(ctx.llm.stream({ provider: PROVIDER, model: 'haiku', messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }] }))
+    const quota = (await ctx.agentAccounts.list()).accounts[0]?.quota
+    expect(quota).toMatchObject({
+      source: 'requests',
+      report: { state: 'reported', windows: [{ window: 'five-hour', state: 'warning', used: 0.8, resetsAt: resetsAt * 1000 }] },
+    })
+    const reported = quota?.report.state === 'reported' ? quota.report.windows[0]?.observedAt : undefined
+    expect(reported).toBeGreaterThanOrEqual(before)
   })
 
   it('runs the next request in a new directory after a cleaner deleted the first one', async () => {
@@ -138,7 +158,7 @@ describe('Claude Code plugin', () => {
 })
 
 describe('Claude Code plugin and ctx.agentAccounts', () => {
-  /** The id `ClaudeCodeRouteCard` looks the route's sign-in up by. */
+  /** The id that `SubscriptionsSection` in ui-settings-agent-accounts looks the route's sign-in up by. */
   const ACCOUNT = 'llm-claude-code'
   const SUBSCRIPTION = JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max', email: 'person@example.com' })
 
@@ -164,6 +184,7 @@ describe('Claude Code plugin and ctx.agentAccounts', () => {
       accounts: [{
         id: ACCOUNT, product: 'Claude Code', loginCommand: 'claude auth login', configDirVariable: 'CLAUDE_CONFIG_DIR',
         customConfigDir: true, status: { state: 'signed-in', method: 'subscription', plan: 'max' },
+        quota: { source: 'requests', report: { state: 'pending' } },
       }],
     })
     expect(subprocess.processes[0]!.spec.argv).toEqual([claudeCodeExecutable(import.meta.url), '--setting-sources=', 'auth', 'status', '--json'])

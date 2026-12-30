@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "GitHub Copilot (assinatura)",
+    "description": "Adiciona o GitHub Copilot ao seletor de modelos por meio da CLI instalada neste computador e conectada com o seu próprio plano; inicie sessão uma vez com `copilot login` em um terminal. Somente leitura: ele só pode ler e pesquisar a pasta da sessão. As ferramentas do dsh não estão disponíveis com este modelo, e o modo de acesso do dsh não chega à CLI."
+  }
+}

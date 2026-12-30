@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Grok (assinatura)",
+    "description": "Adiciona o Grok ao seletor de modelos por meio da CLI instalada neste computador e conectada com o seu próprio plano; inicie sessão uma vez com `grok login` em um terminal. Somente leitura: ele só pode ler e pesquisar a pasta da sessão. As ferramentas do dsh não estão disponíveis com este modelo, e o modo de acesso do dsh não chega à CLI."
+  }
+}

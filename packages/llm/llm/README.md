@@ -128,6 +128,7 @@ The service is built on one separation: **the logical contract is provider-neutr
 | [`src/retry-policy.ts`](src/retry-policy.ts) | Provider-owned retry policy resolution (normal and always modes) |
 | [`src/error.ts`](src/error.ts) | `HarnessError`/`LlmError` taxonomy and provider-neutral failure codes |
 | [`src/content.ts`](src/content.ts) | File and image handle text and request-history projections |
+| [`src/conversation-elements.ts`](src/conversation-elements.ts) | The element format and its escaping, exported as `@deepseek-ai/dsh-llm/conversation-elements`, for text-only routes that replay a conversation in one text as `<dsh-message>` and `<dsh-tool-call>` elements: the body that each block adds, the attributes of a tool message, and escaping by which content cannot open or close an element and a value cannot leave its attribute |
 | [`src/adapter-failure.ts`](src/adapter-failure.ts) | Failure normalization into terminal finish chunks |
 
 ### Main flow

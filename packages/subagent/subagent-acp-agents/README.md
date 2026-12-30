@@ -119,6 +119,8 @@ The catalog is closed: a row selects an entry, and configuration cannot add argu
 
 The protocol client, its guard, and its diagnostics are [`@deepseek-ai/dsh-subagent-acp/run`](../subagent-acp/README.md#start-a-guarded-run).
 
+The `./catalog`, `./executable`, and `./account` entries are bundled one by one for the model routes of [`@deepseek-ai/dsh-llm-agent-cli`](../../llm/llm-agent-cli/README.md) and for the [agent CLI catalog](../agent-cli-catalog/README.md). Each bundle carries its own copy of `AcpAgentError`, so `account.ts` recognizes a CLI that `locateAgent` did not find by the shared `HarnessError` base and the code `ACP_AGENT_NOT_INSTALLED`, not by the class.
+
 <a id="command-lines"></a>
 ### Command lines
 

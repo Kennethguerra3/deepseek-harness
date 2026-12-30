@@ -1,5 +1,6 @@
 import { dirname, join } from 'node:path'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import { SubprocessExecutableNotFoundError } from '@deepseek-ai/dsh-subprocess'
 import { AcpAgentAccount, type AcpAgentAccountOptions } from '../src/account.ts'
 import { ACP_AGENT_NAMES, ACP_AGENTS, type AcpAgentName } from '../src/catalog.ts'
@@ -38,6 +39,16 @@ describe('AcpAgentAccount', () => {
     expect(await account('droid', { locate: () => Promise.reject(missing) }).statusCommand(signal)).toBeUndefined()
     const failure = new AcpAgentError('failed', 'ACP_AGENT_LOOKUP_FAILED')
     await expect(account('droid', { locate: () => Promise.reject(failure) }).statusCommand(signal)).rejects.toBe(failure)
+  })
+
+  it('knows the missing CLI from the copy of the error that the executable entry bundles', async () => {
+    /** Stands for AcpAgentError as `lib/executable.js` bundles it, a class apart from the one of `lib/account.js`. */
+    class BundledAcpAgentError extends HarnessError {}
+    const missing = new BundledAcpAgentError('missing', 'ACP_AGENT_NOT_INSTALLED')
+    expect(missing).not.toBeInstanceOf(AcpAgentError)
+    expect(await account('opencode', { locate: () => Promise.reject(missing) }).statusCommand(signal)).toBeUndefined()
+    const other = new BundledAcpAgentError('failed', 'ACP_AGENT_LOOKUP_FAILED')
+    await expect(account('opencode', { locate: () => Promise.reject(other) }).statusCommand(signal)).rejects.toBe(other)
   })
 })
 

@@ -1,4 +1,7 @@
-/** The page controller: one shared list read, per-CLI re-checks, and answers dropped after a reconnect or unload. */
+/**
+ * The page controller: one shared list read, per-CLI re-checks and usage limit checks, and answers dropped after a
+ * reconnect or unload.
+ */
 import { describe, expect, it, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
@@ -27,8 +30,9 @@ function failed<T>(): RemoteResult<T> {
 function scripted() {
   const list = vi.fn<() => Promise<RemoteResult<AgentAccountsView>>>()
   const refresh = vi.fn<(id: AgentCliId) => Promise<RemoteResult<AgentAccountEntry>>>()
-  const remote: AgentAccountsRemote = { list, refresh }
-  return { list, refresh, controller: new AgentAccountsController(remote) }
+  const refreshQuota = vi.fn<(id: AgentCliId) => Promise<RemoteResult<AgentAccountEntry>>>()
+  const remote: AgentAccountsRemote = { list, refresh, refreshQuota }
+  return { list, refresh, refreshQuota, controller: new AgentAccountsController(remote) }
 }
 
 describe('AgentAccountsController', () => {
@@ -42,7 +46,9 @@ describe('AgentAccountsController', () => {
     expect(controller.store.getSnapshot().phase).toBe('loading')
     await first
     expect(list).toHaveBeenCalledTimes(1)
-    expect(controller.store.getSnapshot()).toEqual({ phase: 'ready', accounts: [signedIn], refreshing: [], refreshFailed: [] })
+    expect(controller.store.getSnapshot()).toEqual({
+      phase: 'ready', accounts: [signedIn], refreshing: [], refreshFailed: [], quotaRefreshing: [], quotaRefreshFailed: [],
+    })
 
     list.mockResolvedValueOnce(failed())
     const second = controller.load()
@@ -81,6 +87,58 @@ describe('AgentAccountsController', () => {
     expect(controller.store.getSnapshot().refreshFailed).toEqual([CODEX])
     await controller.load()
     expect(controller.store.getSnapshot().refreshFailed).toEqual([])
+  })
+
+  it('replaces one entry after a usage limit check and marks a check that did not reach the Host', async () => {
+    const { list, refreshQuota, controller } = scripted()
+    list.mockResolvedValue(ok({ accounts: [entry(CLAUDE, { state: 'signed-in' }), entry(CODEX, { state: 'signed-in' })] }))
+    await controller.load()
+
+    const answer = Promise.withResolvers<RemoteResult<AgentAccountEntry>>()
+    refreshQuota.mockReturnValueOnce(answer.promise)
+    const pending = controller.refreshQuota(CODEX)
+    expect(controller.store.getSnapshot().quotaRefreshing).toEqual([CODEX])
+    await controller.refreshQuota(CODEX)
+    expect(refreshQuota).toHaveBeenCalledTimes(1)
+    const reported: AgentAccountEntry = {
+      ...entry(CODEX, { state: 'signed-in' }),
+      quota: { source: 'command', report: { state: 'reported', windows: [{ window: 'other', used: 0.2, state: 'ok', observedAt: 1 }] } },
+    }
+    answer.resolve(ok(reported))
+    await pending
+    expect(controller.store.getSnapshot()).toMatchObject({
+      quotaRefreshing: [], accounts: [entry(CLAUDE, { state: 'signed-in' }), reported],
+    })
+
+    refreshQuota.mockResolvedValueOnce(failed())
+    await controller.refreshQuota(CODEX)
+    expect(controller.store.getSnapshot()).toMatchObject({ quotaRefreshing: [], quotaRefreshFailed: [CODEX], accounts: [{}, reported] })
+    refreshQuota.mockImplementationOnce(() => { throw new Error('namespace gone') })
+    const retry = controller.refreshQuota(CODEX)
+    expect(controller.store.getSnapshot().quotaRefreshFailed).toEqual([])
+    await retry
+    expect(controller.store.getSnapshot().quotaRefreshFailed).toEqual([CODEX])
+    await controller.load()
+    expect(controller.store.getSnapshot().quotaRefreshFailed).toEqual([])
+  })
+
+  it('drops a usage limit answer from a replaced connection, and calls nothing after dispose', async () => {
+    const { list, refreshQuota, controller } = scripted()
+    const current = entry(CODEX, { state: 'signed-in' })
+    list.mockResolvedValue(ok({ accounts: [current] }))
+    await controller.load()
+    const late = Promise.withResolvers<RemoteResult<AgentAccountEntry>>()
+    refreshQuota.mockReturnValueOnce(late.promise)
+    const pending = controller.refreshQuota(CODEX)
+    await controller.reconnect()
+    expect(controller.store.getSnapshot().quotaRefreshing).toEqual([])
+    late.resolve(ok({ ...current, quota: { source: 'command', report: { state: 'unreported' } } }))
+    await pending
+    expect(controller.store.getSnapshot().accounts).toEqual([current])
+
+    controller.dispose()
+    await controller.refreshQuota(CODEX)
+    expect(refreshQuota).toHaveBeenCalledTimes(1)
   })
 
   it('reads again on reconnect only after a first read, and drops answers from the replaced connection', async () => {

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Codex (Abonnement)",
+    "description": "Fügt der Modellauswahl Codex über die mit diesem Bundle installierte Codex-CLI hinzu, die mit Ihrem eigenen ChatGPT-Tarif angemeldet ist; melden Sie sich einmal mit `codex login` in einem Terminal an. Schreibgeschützt: Codex antwortet im Sitzungsordner innerhalb seiner schreibgeschützten Sandbox, und dsh lehnt jede Freigabe ab, um die es bittet. Die Werkzeuge von dsh sind mit diesem Modell nicht verfügbar, und der Zugriffsmodus von dsh gilt nicht für Codex. Nur für Ihre persönliche Nutzung auf diesem Computer."
+  }
+}

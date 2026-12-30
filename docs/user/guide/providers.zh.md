@@ -150,6 +150,10 @@ Pi-ai 的 `input` 接受 `text` 和 `image`，且只作用于该模型。显式�
 
 可选插件 **Claude Code（订阅）** 通过本机已登录的 Claude Code CLI 发送每个请求，因此请求计入该 Claude 订阅，而不是 API key。DeepSeek Harness 不读取登录信息本身。先在终端运行一次 `claude auth login`，在**插件**页启用该插件，然后在模型选择器的 **Claude Code (subscription)** 下选择模型。模型页不为它提供编辑器：模型由 CLI 列出。这些模型只接受文本，每个请求启动一个 CLI 进程。配置与限制见 [Claude Code 提供方参考](../../../packages/llm/llm-claude-code/README.zh.md)。
 
+### 只读的智能体 CLI 模型
+
+可选的实验性插件 **智能体 CLI 模型（订阅）** 让你在模型选择器中选择 GitHub Copilot、Grok Build、Factory Droid 或 OpenCode。每条消息都会在会话的文件夹中，运行本机已安装并用你自己的套餐登录的 CLI。CLI 只能读取和搜索文件：DeepSeek Harness 的工具和访问模式都到不了它，CLI 报告任何其他工具时请求即结束。先安装 CLI，在终端中用它自己的命令（例如 `copilot login`）登录一次，在**插件**页启用该插件和对应 CLI 的行，然后在模型选择器中它的名称下（例如 **GitHub Copilot (subscription)**）选择模型。这些路由只回答对话：标题、压缩和其他辅助任务请选择其他模型。配置、失败与限制见[智能体 CLI 路由参考](../../../packages/llm/llm-agent-cli/README.zh.md)。
+
 <a id="coding-plans-with-a-key"></a>
 ### 提供密钥的编码套餐
 

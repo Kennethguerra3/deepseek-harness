@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "OpenCode (abonnement)",
+    "description": "Ajoute OpenCode au sélecteur de modèles via sa CLI installée sur cet ordinateur et connectée avec votre propre abonnement ; connectez-vous une fois avec `opencode auth login` dans un terminal. Lecture seule : il peut seulement lire et rechercher dans le dossier de la session. Les outils de dsh ne sont pas disponibles avec ce modèle, et le mode d’accès de dsh ne s’applique pas à la CLI."
+  }
+}

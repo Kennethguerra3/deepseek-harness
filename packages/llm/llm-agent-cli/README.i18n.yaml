@@ -1,0 +1,61 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/llm/llm-agent-cli/README.md
+/:
+  en: 9eae07e172e71082
+  zh: e965b1dc1169378c
+/deepseek-ai-dsh-llm-agent-cli:
+  en: 5ae0bc863a6133ba
+  zh: b19b8167359cfab2
+/deepseek-ai-dsh-llm-agent-cli/summary:
+  en: c021d2465a8f63bb
+  zh: 92f6296603a34fdf
+/deepseek-ai-dsh-llm-agent-cli/table-of-contents:
+  en: 23386452a66b2fbd
+  zh: 4cf93c4bf17b3da2
+/deepseek-ai-dsh-llm-agent-cli/use-this-package:
+  en: fa5d2e508d8c2dc3
+  zh: b0754ffc7e23f51b
+/deepseek-ai-dsh-llm-agent-cli/understand-the-implementation:
+  en: 7a209f13a8445ca6
+  zh: e5da98857a6988f4
+/deepseek-ai-dsh-llm-agent-cli/further-exploration:
+  en: 48fbbed6665d5672
+  zh: ab404243dee31e44
+/deepseek-ai-dsh-llm-agent-cli/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-llm-agent-cli/model-experience/route-instructions:
+  en: a8693232d095fe5b
+  zh: e32297bc38dd1488
+/deepseek-ai-dsh-llm-agent-cli/model-experience/route-instructions/what-the-model-sees:
+  en: f43e8568305dda71
+  zh: 5a4b3b1d6bcf13ac
+/deepseek-ai-dsh-llm-agent-cli/model-experience/route-instructions/what-the-model-sees/route-instructions-text:
+  en: bdef51508ea7c9f1
+  zh: 02199c330c2c2943
+/deepseek-ai-dsh-llm-agent-cli/model-experience/route-instructions/token-effect:
+  en: 0c86580ad961077c
+  zh: 7395b46e6ff10f94
+/deepseek-ai-dsh-llm-agent-cli/model-experience/route-instructions/kv-cache-effect:
+  en: 5a5b75b1d9927c74
+  zh: 487ebb4aa91c1a29
+/deepseek-ai-dsh-llm-agent-cli/model-experience/conversation-messages:
+  en: 3747992f64ac2656
+  zh: 77cc6bc2bf3d18cd
+/deepseek-ai-dsh-llm-agent-cli/model-experience/conversation-messages/what-the-model-sees:
+  en: e5bc68d56b38e049
+  zh: eae4c9b5b46ddf77
+/deepseek-ai-dsh-llm-agent-cli/model-experience/conversation-messages/token-effect:
+  en: eb5f521a91a2e53c
+  zh: 0dae773b4a3168d8
+/deepseek-ai-dsh-llm-agent-cli/model-experience/conversation-messages/kv-cache-effect:
+  en: 40d788c2fae5ee48
+  zh: e1510e584c920259
+/deepseek-ai-dsh-llm-agent-cli/known-limitations-and-deferred-work:
+  en: 41a6791f6c8a107c
+  zh: 7c8a40ef3e102ba4
+/deepseek-ai-dsh-llm-agent-cli/known-limitations-and-deferred-work/dev-note:
+  en: a9e821d39a606e65
+  zh: 05e28b130e5e77ef

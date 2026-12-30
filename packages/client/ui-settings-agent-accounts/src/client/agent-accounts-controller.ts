@@ -1,10 +1,13 @@
-/** Sign-in status of the agent CLIs for the settings page: one list read and a re-check per CLI. */
+/**
+ * Sign-in status and usage limits of the agent CLIs for the settings page: one list read, a re-check per CLI, and a
+ * usage limit check per CLI whose usage command the user runs.
+ */
 import type { ClientRemote, RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type { AgentAccountEntry, AgentCliId } from '@deepseek-ai/dsh-agent-accounts/types'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 
 /** The `agentAccounts` Remote methods the page calls. */
-export type AgentAccountsRemote = Pick<ClientRemote['agentAccounts'], 'list' | 'refresh'>
+export type AgentAccountsRemote = Pick<ClientRemote['agentAccounts'], 'list' | 'refresh' | 'refreshQuota'>
 
 /** Settings page state. */
 export interface AgentAccountsState {
@@ -16,9 +19,15 @@ export interface AgentAccountsState {
   readonly refreshing: readonly AgentCliId[]
   /** CLIs whose last re-check did not reach the Host; each keeps its previous status. */
   readonly refreshFailed: readonly AgentCliId[]
+  /** CLIs whose usage command is running. */
+  readonly quotaRefreshing: readonly AgentCliId[]
+  /** CLIs whose last usage limit check did not reach the Host; each keeps its previous limits. */
+  readonly quotaRefreshFailed: readonly AgentCliId[]
 }
 
-const INITIAL: AgentAccountsState = { phase: 'idle', accounts: [], refreshing: [], refreshFailed: [] }
+const INITIAL: AgentAccountsState = {
+  phase: 'idle', accounts: [], refreshing: [], refreshFailed: [], quotaRefreshing: [], quotaRefreshFailed: [],
+}
 
 /**
  * Call the Host and turn a call that throws, as one on a namespace that has gone away can, into no answer, so every
@@ -90,7 +99,7 @@ export class AgentAccountsController {
     const view = await valueOf(() => this.remote.list())
     if (generation !== this.generation || read !== this.reads) return
     if (view === undefined) this.patch({ phase: 'failed' })
-    else this.patch({ phase: 'ready', accounts: view.accounts, refreshFailed: [] })
+    else this.patch({ phase: 'ready', accounts: view.accounts, refreshFailed: [], quotaRefreshFailed: [] })
   }
 
   /**
@@ -112,6 +121,27 @@ export class AgentAccountsController {
   }
 
   /**
+   * Run the usage command that one CLI's entry shows the limits of. Only the user starts it; nothing repeats it.
+   * @param id - the CLI whose limits to read.
+   * @returns Once the check settles; a check already running for the CLI is not repeated.
+   */
+  async refreshQuota(id: AgentCliId): Promise<void> {
+    const before = this.store.getSnapshot()
+    if (this.disposed || before.quotaRefreshing.includes(id)) return
+    const generation = this.generation
+    this.patch({
+      quotaRefreshing: [...before.quotaRefreshing, id],
+      quotaRefreshFailed: before.quotaRefreshFailed.filter(other => other !== id),
+    })
+    const checked = await valueOf(() => this.remote.refreshQuota(id))
+    if (generation !== this.generation) return
+    const state = this.store.getSnapshot()
+    const quotaRefreshing = state.quotaRefreshing.filter(other => other !== id)
+    if (checked === undefined) this.patch({ quotaRefreshing, quotaRefreshFailed: [...state.quotaRefreshFailed, id] })
+    else this.patch({ quotaRefreshing, accounts: state.accounts.map(entry => entry.id === id ? checked : entry) })
+  }
+
+  /**
    * Drop answers that belong to the previous connection and read again, unless the page has never read.
    * @returns Once the new read settles.
    */
@@ -119,7 +149,7 @@ export class AgentAccountsController {
     this.generation++
     this.loading = undefined
     if (this.store.getSnapshot().phase === 'idle') return
-    this.patch({ refreshing: [] })
+    this.patch({ refreshing: [], quotaRefreshing: [] })
     await this.load()
   }
 

@@ -1,5 +1,5 @@
 /** Agent SDK doubles: scripted queries and the message literals a real query emits. */
-import type { Options, SDKMessage, SDKPartialAssistantMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { Options, SDKMessage, SDKPartialAssistantMessage, SDKRateLimitInfo, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { PassThrough } from 'node:stream'
 import type { SubprocessHandle, SubprocessOutcome, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import { resolveConfig } from '../src/config.ts'
@@ -206,6 +206,7 @@ export function fakeRuntime(scripts: Script[], config: Config = {}, behavior: Sp
   const spawner = fakeSpawner(behavior)
   const lifetime = new AbortController()
   const teardownFailures: unknown[] = []
+  const rateLimits: SDKRateLimitInfo[] = []
   const resolved = resolveConfig(config)
   const processes = new ClaudeCodeProcesses(spawner.spawn, resolved.disposeGraceMs)
   const runtime: ClaudeCodeRuntime = {
@@ -215,6 +216,7 @@ export function fakeRuntime(scripts: Script[], config: Config = {}, behavior: Sp
     lifetime: lifetime.signal,
     workDirectory: () => Promise.resolve('/work'),
     onTeardownFailure: (error) => { teardownFailures.push(error) },
+    reportRateLimit: (info) => { rateLimits.push(info) },
   }
-  return { runtime, queries: fake.queries, children: spawner.children, lifetime, teardownFailures, processes }
+  return { runtime, queries: fake.queries, children: spawner.children, lifetime, teardownFailures, processes, rateLimits }
 }

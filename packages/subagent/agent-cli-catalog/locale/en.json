@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Agent CLI catalog",
+    "description": "Lists the agent CLIs that official bundles run, such as Claude Code and Codex, in Settings with their sign-in status while their plugins are off."
+  }
+}

@@ -1,9 +1,10 @@
 /**
- * The agent CLI accounts settings page, browser half: one read-only card per CLI that a subagent provider or a model
- * route registered with the Host's `agentAccounts` Remote, with its sign-in state, method, and the terminal command that
- * signs it in. The page appears while the Host serves that Remote and the current Peer may list it; the owner always
- * may. The same plugin puts the Claude Code model route's card on the Models page: the switch that runs the route,
- * through the Host plugin manager, and the sign-in of the CLI it uses.
+ * The agent CLI accounts settings page, browser half: one read-only card per CLI that a subagent provider, a model
+ * route, or the catalog of known agent CLIs registered with the Host's `agentAccounts` Remote, with its sign-in state,
+ * method, and the terminal command that signs it in. The page appears while the Host serves that Remote and the current
+ * Peer may list it; the owner always may. The same plugin puts the Subscriptions section on the Models page: a card per
+ * CLI the catalog names, with its sign-in, its subscription's usage limit, and the switches that turn its uses on through
+ * the Host plugin manager.
  */
 
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
@@ -25,19 +26,19 @@ import type { Context } from '@deepseek-ai/cordis'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { AgentAccountsController } from './agent-accounts-controller.ts'
 import { AgentAccountsSection, type AgentAccountsSectionInjected } from './AgentAccountsSection.tsx'
-import { ClaudeCodeRouteCard, type ClaudeCodeRouteCardInjected } from './ClaudeCodeRouteCard.tsx'
-import { CLAUDE_CODE_ROUTE_ID, ClaudeCodeRouteController } from './claude-code-route-controller.ts'
+import { ActivationsController, CLAUDE_CODE_ROUTE, type ActivationTarget } from './activation-controller.ts'
+import { SubscriptionsSection, type SubscriptionsSectionInjected } from './SubscriptionsSection.tsx'
 import { en, zh, ja, es, fr, de, ru, pt, type AgentAccountsLocaleKey } from './locales.ts'
 
 export type { AgentAccountsSectionInjected, AgentAccountsSectionProps } from './AgentAccountsSection.tsx'
 export type { AgentAccountsState } from './agent-accounts-controller.ts'
-export type { ClaudeCodeRouteCardInjected, ClaudeCodeRouteCardProps } from './ClaudeCodeRouteCard.tsx'
-export type { ClaudeCodeRouteState, RouteBundle, RouteSwitchOutcome } from './claude-code-route-controller.ts'
+export type { SubscriptionsSectionInjected, SubscriptionsSectionProps } from './SubscriptionsSection.tsx'
+export type { ActivationsState, ActivationTarget, ActivationView, SwitchOutcome } from './activation-controller.ts'
 export type { AgentAccountsLocaleKey } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
-    /** Agent CLI accounts settings page and Claude Code route card copy. */
+    /** Agent CLI accounts settings page and Subscriptions section copy. */
     'settings.agentAccounts': AgentAccountsLocaleKey
   }
 }
@@ -47,7 +48,7 @@ export const inject = ['slots', 'locale', 'remote', 'remoteAccess']
 
 /**
  * Register the page's copy; the page itself while the Host serves `agentAccounts` and the Peer may list it; and the
- * Claude Code route's card on the Models page while the Peer may also switch the profile's bundles.
+ * Subscriptions section on the Models page while the Peer may also switch the profile's bundles.
  * @param ctx - the browser plugin context.
  */
 export function apply(ctx: Context): void {
@@ -63,49 +64,53 @@ export function apply(ctx: Context): void {
   })
   ctx.inject(['remote:agentAccounts'], (scope) => {
     const controller = new AgentAccountsController(scope.remote.agentAccounts)
-    const route = new ClaudeCodeRouteController()
+    const activations = new ActivationsController([CLAUDE_CODE_ROUTE])
     scope.effect(() => () => {
       controller.dispose()
-      route.dispose()
+      activations.dispose()
     }, 'ui-settings-agent-accounts: answers')
+    // Each list read names the uses the catalog knows; one the switches have not read is read then.
+    scope.effect(() => controller.store.subscribe(() => {
+      activations.track(controller.store.getSnapshot().accounts.flatMap(entry => entry.activations ?? []))
+    }), 'ui-settings-agent-accounts: catalog uses')
     scope.effect(() => {
       const disposers = [
         scope.on('connection/reset', () => {
           void controller.reconnect()
-          route.changed()
+          activations.changed()
         }),
-        // A plugin that loads or unloads registers or withdraws its CLI, and may be the route's own bundle.
+        // A plugin that loads or unloads registers or withdraws its CLI, and may be one of the uses' bundles or rows.
         scope.remote.$on('plugin-manager/changed', () => {
           controller.changed()
-          route.changed()
+          activations.changed()
         }),
         scope.remote.$on('llm/adapters-updated', () => { controller.changed() }),
       ]
       return () => { for (const dispose of disposers) dispose() }
     }, 'ui-settings-agent-accounts: Host invalidations')
-    const enableRoute = (enabled: boolean): void => {
-      void route.setEnabled(enabled).then(() => { controller.changed() })
+    const setEnabled = (target: ActivationTarget, enabled: boolean): void => {
+      void activations.setEnabled(target, enabled).then(() => { controller.changed() })
     }
     const injected = (): AgentAccountsSectionInjected => ({
-      hooks: { agentAccounts: controller.store, claudeCodeRoute: route.store, pluginsReachable },
+      hooks: { agentAccounts: controller.store, activations: activations.store, pluginsReachable },
       load: () => controller.load(),
       refresh: id => controller.refresh(id),
-      ensureRoute: () => { route.ensure() },
-      enableRoute: () => { enableRoute(true) },
+      ensureActivations: () => { activations.ensure() },
+      enableRoute: () => { setEnabled(CLAUDE_CODE_ROUTE, true) },
       openPlugins: () => { ctx.get('pluginNavigation')?.openList() },
     })
-    const card: ClaudeCodeRouteCardInjected = {
-      hooks: { claudeCodeRoute: route.store, agentAccounts: controller.store },
+    const section: SubscriptionsSectionInjected = {
+      hooks: { agentAccounts: controller.store, activations: activations.store, pluginsReachable, locale: ctx.locale },
       ensure: () => {
-        route.ensure()
+        activations.ensure()
         void controller.load()
       },
-      retry: () => { void route.load() },
-      setEnabled: enableRoute,
-      check: () => {
-        const listed = controller.store.getSnapshot().accounts.some(entry => entry.id === CLAUDE_CODE_ROUTE_ID)
-        void (listed ? controller.refresh(CLAUDE_CODE_ROUTE_ID) : controller.reload())
-      },
+      retryAccounts: () => { void controller.load() },
+      retryActivations: () => { void activations.load() },
+      check: (id) => { void (id === undefined ? controller.reload() : controller.refresh(id)) },
+      checkQuota: (id) => { void controller.refreshQuota(id) },
+      setEnabled,
+      openBundle: (bundle) => { ctx.get('pluginNavigation')?.openBundle(bundle) },
     }
     scope.remoteAccess.whenAccess('agentAccounts/list', () => scope.slots.inject('settings.section', () => scope.slots.register({
       name: 'settings.section',
@@ -117,18 +122,18 @@ export function apply(ctx: Context): void {
       inject: injected,
     }, AgentAccountsSection)))
     scope.inject(['remote:pluginManager'], (manager) => {
-      // The switch is the owner's: the plugin manager answers no other Peer.
+      // The switches are the owner's: the plugin manager answers no other Peer.
       manager.remoteAccess.whenAccess('pluginManager/setBundleEnabled', function* () {
-        yield route.attach(manager.remote.pluginManager)
+        yield activations.attach(manager.remote.pluginManager)
         yield manager.remoteAccess.whenAccess('agentAccounts/list', () => manager.slots.inject(
           'settings.models.account-routes',
           () => manager.slots.register({
             name: 'settings.models.account-routes',
-            id: 'claude-code',
+            id: 'subscriptions',
             order: 0,
             locale: 'settings.agentAccounts',
-            inject: () => card,
-          }, ClaudeCodeRouteCard),
+            inject: () => section,
+          }, SubscriptionsSection),
         ))
       })
     })

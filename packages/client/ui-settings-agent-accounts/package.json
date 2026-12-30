@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-settings-agent-accounts",
-  "description": "Settings page that shows whether the agent CLIs behind dsh's subagents and model routes, such as Claude Code, are signed in, and how, with the Claude Code subscription route's switch on the Models page",
+  "description": "Settings page that shows whether the agent CLIs behind dsh's subagents and model routes, such as Claude Code, are signed in, and how, with the Subscriptions section on the Models page that turns each CLI's uses on",
   "version": "0.4.0-rc.1",
   "publishConfig": {
     "access": "public"

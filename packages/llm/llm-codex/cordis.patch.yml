@@ -1,0 +1,6 @@
+# Optional read-only model route over Codex signed in on this computer with your ChatGPT plan.
+# The route is off until the user turns its row on; the Config schema supplies every default.
+- insert:
+    - id: llm-codex
+      name: '@deepseek-ai/dsh-llm-codex'
+      disabled: true

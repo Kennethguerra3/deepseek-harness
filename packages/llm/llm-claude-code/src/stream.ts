@@ -3,7 +3,7 @@
  * on, so the Messages API streaming events of the first model response arrive as `stream_event` messages; the
  * translation ends at that response's `message_stop`, before Claude Code acts on any tool call in it.
  */
-import type { SDKMessage, SDKPartialAssistantMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { SDKMessage, SDKPartialAssistantMessage, SDKRateLimitInfo } from '@anthropic-ai/claude-agent-sdk'
 import { EMPTY_RESPONSE_CODE, LlmError, ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, FinishReason, StreamChunk, TokenUsage } from '@deepseek-ai/dsh-llm'
 import { assistantFailure, paysWithApiKey, signInRequired, subscriptionRequired } from './failure.ts'
@@ -206,6 +206,7 @@ class ResponseTranslation {
  * Translate the messages of one Claude Code query into the chunks of one model response.
  * @param messages - the query's message stream; the caller closes the query once this generator returns or throws.
  * @param toolNames - tools of the request, by the name the model sees.
+ * @param onRateLimit - receives each subscription usage limit that Claude Code reports during the request.
  * @returns the response chunks, ending with `usage` and `finish`.
  * @throws {LlmError} for an error Claude Code reports instead of a response, `MISSING_CREDENTIAL` when the CLI
  *   process reports that it uses an API key, and `STREAM_CLOSED` when the query
@@ -214,6 +215,7 @@ class ResponseTranslation {
 export async function* translateClaudeCodeStream(
   messages: AsyncIterable<SDKMessage>,
   toolNames: ToolNameIndex,
+  onRateLimit: (info: SDKRateLimitInfo) => void,
 ): AsyncGenerator<StreamChunk, void> {
   const response = new ResponseTranslation(toolNames)
   let limitReached = false
@@ -233,6 +235,7 @@ export async function* translateClaudeCodeStream(
         break
       case 'rate_limit_event':
         limitReached = message.rate_limit_info.status === 'rejected'
+        onRateLimit(message.rate_limit_info)
         break
       case 'auth_status':
         if (message.error !== undefined) throw signInRequired(message.error)

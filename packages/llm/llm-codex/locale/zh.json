@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Codex（订阅）",
+    "description": "通过此 bundle 安装、使用你自己的 ChatGPT 套餐登录的 Codex CLI，将 Codex 添加到模型选择器；请先在终端运行一次 `codex login` 登录。只读：Codex 在会话的文件夹中、在它的只读沙箱内回答，dsh 会拒绝它请求的每一项批准。使用此模型时，dsh 的工具不可用，dsh 的访问模式也不会传给 Codex。仅供你在本机上个人使用。"
+  }
+}

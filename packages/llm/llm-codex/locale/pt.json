@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Codex (assinatura)",
+    "description": "Adiciona o Codex ao seletor de modelos por meio da CLI do Codex instalada com este bundle e conectada com o seu próprio plano do ChatGPT; inicie sessão uma vez com `codex login` em um terminal. Somente leitura: o Codex responde na pasta da sessão dentro do seu sandbox somente leitura, e o dsh recusa toda aprovação que ele pedir. As ferramentas do dsh não estão disponíveis com este modelo, e o modo de acesso do dsh não chega ao Codex. Somente para seu uso pessoal neste computador."
+  }
+}

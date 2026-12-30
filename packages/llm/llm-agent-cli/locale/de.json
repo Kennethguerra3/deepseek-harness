@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Agent-CLI-Modelle (Abonnement)",
+    "description": "Fügt der Modellauswahl GitHub Copilot, Grok Build, Factory Droid und OpenCode über ihre CLIs hinzu, die auf diesem Computer installiert und mit Ihrem eigenen Tarif angemeldet sind. Aktivieren Sie die Zeile jeder CLI, die Sie verwenden. Schreibgeschützt: Jede CLI antwortet nur mit ihren eigenen Werkzeugen zum Lesen und Durchsuchen des Sitzungsordners. Die Werkzeuge von dsh sind mit diesen Modellen nicht verfügbar, und der Zugriffsmodus von dsh gilt nicht für die CLI."
+  }
+}

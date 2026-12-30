@@ -119,6 +119,8 @@ CLI 的其他行为不受 dsh 控制。CLI 在 dsh 沙箱之外以你账户的�
 
 协议客户端、其防护与诊断位于 [`@deepseek-ai/dsh-subagent-acp/run`](../subagent-acp/README.zh.md#start-a-guarded-run)。
 
+`./catalog`、`./executable` 和 `./account` 入口为 [`@deepseek-ai/dsh-llm-agent-cli`](../../llm/llm-agent-cli/README.zh.md) 的模型路由和[智能体 CLI 目录](../agent-cli-catalog/README.zh.md)逐个打包。每个包各带一份 `AcpAgentError`，因此 `account.ts` 依据共享的 `HarnessError` 基类和错误码 `ACP_AGENT_NOT_INSTALLED`，而不是依据类，识别 `locateAgent` 没有找到的 CLI。
+
 <a id="command-lines"></a>
 ### 命令行
 

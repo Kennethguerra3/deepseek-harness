@@ -128,6 +128,7 @@ const configure = (maxTokens: number): ConfigureCall =>
 | [`src/retry-policy.ts`](src/retry-policy.ts) | 提供方自有重试策略解析（normal 与 always 模式） |
 | [`src/error.ts`](src/error.ts) | `HarnessError`/`LlmError` 分类体系与提供方无关失败 code |
 | [`src/content.ts`](src/content.ts) | 生成文件和图片的句柄文本，并转换请求历史 |
+| [`src/conversation-elements.ts`](src/conversation-elements.ts) | 以 `@deepseek-ai/dsh-llm/conversation-elements` 导出的元素格式及其转义，供在一段文本中以 `<dsh-message>` 和 `<dsh-tool-call>` 元素重放对话的纯文本路由使用：每个块加入元素正文的内容、工具消息的属性，以及让内容无法打开或关闭元素、值也无法离开它所在属性的转义 |
 | [`src/adapter-failure.ts`](src/adapter-failure.ts) | 把失败归一化为终止 finish 分片 |
 
 ### 主流程

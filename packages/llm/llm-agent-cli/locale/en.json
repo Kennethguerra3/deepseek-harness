@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Agent CLI models (subscription)",
+    "description": "Adds GitHub Copilot, Grok Build, Factory Droid, and OpenCode to the model picker through their CLIs installed on this computer and signed in with your own plan. Turn on the row of each CLI you use. Read-only: each CLI answers with its own tools for reading and searching the Session's folder. dsh's tools are not available with these models, and dsh's access mode does not reach the CLI."
+  }
+}

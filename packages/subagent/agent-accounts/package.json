@@ -25,6 +25,14 @@
       "types": "./lib/types/claude-code.d.ts",
       "default": "./lib/types/claude-code.js"
     },
+    "./codex": {
+      "types": "./lib/types/codex.d.ts",
+      "default": "./lib/types/codex.js"
+    },
+    "./antigravity": {
+      "types": "./lib/types/antigravity.d.ts",
+      "default": "./lib/types/antigravity.js"
+    },
     "./src/*": "./src/*",
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json",

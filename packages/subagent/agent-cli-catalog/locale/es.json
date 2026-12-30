@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Catálogo de CLI de agente",
+    "description": "Muestra en Configuración las CLI de agente que ejecutan los bundles oficiales, como Claude Code y Codex, con su estado de sesión aunque sus complementos estén apagados."
+  }
+}

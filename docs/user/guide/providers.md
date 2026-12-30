@@ -149,6 +149,10 @@ A model that needs a newer DeepSeek Harness fails with `CLIENT_UPGRADE_REQUIRED`
 
 The optional **Claude Code (subscription)** plugin sends each request through the Claude Code CLI that is signed in on this computer, so the request is billed to that Claude subscription rather than to an API key. DeepSeek Harness never reads the sign-in itself. Run `claude auth login` in a terminal once, enable the plugin on the **Plugins** page, and pick a model under **Claude Code (subscription)** in the model picker. The Models page offers no editor for it: the CLI lists the models. These models take text only, and every request starts one CLI process. The [Claude Code provider reference](../../../packages/llm/llm-claude-code/README.md) owns the configuration and limits.
 
+### Read-only agent CLI models
+
+The optional, experimental **Agent CLI models (subscription)** plugin lets you choose GitHub Copilot, Grok Build, Factory Droid, or OpenCode in the model picker. Each message runs the CLI that is installed and signed in on this computer, with your own plan, in the Session's folder. The CLI can only read and search files: DeepSeek Harness's tools and access mode do not reach it, and a request ends when the CLI reports any other tool. Install the CLI, sign in once in a terminal with its own command, such as `copilot login`, enable the plugin and the row of that CLI on the **Plugins** page, and pick a model under its name, such as **GitHub Copilot (subscription)**. These routes answer the conversation only: choose another model for titles, compaction, and other auxiliary tasks. The [agent CLI route reference](../../../packages/llm/llm-agent-cli/README.md) owns the configuration, the failures, and the limits.
+
 <a id="coding-plans-with-a-key"></a>
 ### Coding plans with a key
 

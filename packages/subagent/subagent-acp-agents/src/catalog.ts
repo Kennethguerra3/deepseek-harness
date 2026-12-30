@@ -1,12 +1,14 @@
 /**
  * The closed catalog of agent CLIs this package starts over ACP: the fixed command line and environment that keep each
  * one read-only, and the command that reports its state. Each Loader entry selects one; configuration cannot add
- * arguments.
+ * arguments. The model route of `@deepseek-ai/dsh-llm-agent-cli` starts the same CLIs through this module, so both
+ * keep the same three layers: the fixed launch, the rejected permission requests, and the guard of every run.
  *
  * @module @deepseek-ai/dsh-subagent-acp-agents/catalog
  */
 
 import { fileURLToPath } from 'node:url'
+import type { AcpRunGuard, PermissionPolicy } from '@deepseek-ai/dsh-subagent-acp/run'
 
 /** Every CLI in the catalog. */
 export const ACP_AGENT_NAMES = ['copilot', 'grok', 'droid', 'opencode'] as const
@@ -52,6 +54,73 @@ export interface AcpAgentDefinition {
    * @returns the fixed command line and environment of a run.
    */
   readonly launch: (model: string | undefined) => AcpAgentLaunch
+}
+
+/** A model id such as `provider/model-1.5`; it cannot start like a command-line option. */
+export const MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/-]*$/u
+
+/**
+ * The answer to every permission request of a CLI: no, so the CLI never runs a tool it had to ask about. Its type is
+ * the refusal alone, so that no other answer compiles here.
+ */
+export const READ_ONLY_PERMISSION: Extract<PermissionPolicy, 'reject'> = 'reject'
+
+/** Output limits of one run. */
+export interface AcpAgentLimits {
+  /** Longest protocol message accepted from the CLI, in bytes. */
+  readonly maxMessageBytes: number
+  /** Most answer text and tool-call ids kept for one run, in UTF-16 code units. */
+  readonly maxOutputLength: number
+}
+
+/**
+ * The guard of every run of a CLI: a run that reports a tool other than reading or searching, or that does not report
+ * the session options its entry fixes, ends as failed.
+ * @param agent - the CLI.
+ * @param limits - output limits of the run.
+ * @returns the guard to pass with the run.
+ */
+export function readOnlyGuard(agent: AcpAgentDefinition, limits: AcpAgentLimits): AcpRunGuard {
+  return {
+    allowedToolKinds: ['read', 'search'],
+    requiredConfig: agent.requiredConfig,
+    maxMessageBytes: limits.maxMessageBytes,
+    maxOutputLength: limits.maxOutputLength,
+  }
+}
+
+/** The names in upper case: Windows matches them without case, so `copilot_allow_all` is the same variable there. */
+function variableNames(env: Readonly<Record<string, string>>): ReadonlySet<string> {
+  return new Set(Object.keys(env).map(name => name.toUpperCase()))
+}
+
+/**
+ * The first entry that can widen what the CLI may do. A run must not start while one is set, whatever its value.
+ * @param agent - the CLI.
+ * @param env - configured entries, or dsh's own environment, which every run inherits.
+ * @returns the entry's name as it is in `env`, or undefined when none is set.
+ */
+export function unsafeVariable(agent: AcpAgentDefinition, env: Readonly<NodeJS.ProcessEnv>): string | undefined {
+  return Object.entries(env).find(([key, value]) => value !== undefined && agent.unsafeVariables.includes(key.toUpperCase()))?.[0]
+}
+
+/**
+ * Why configured environment entries cannot go with a run of the CLI: one sets a variable the launch fixes to keep the
+ * CLI read-only, or one can widen what the CLI may do.
+ * @param agent - the CLI.
+ * @param launch - the fixed command line and environment of the run.
+ * @param env - the configured entries.
+ * @returns the reason, to reject the configuration with, or undefined when the entries are accepted.
+ */
+export function configuredEnvironmentProblem(
+  agent: AcpAgentDefinition, launch: AcpAgentLaunch, env: Readonly<Record<string, string>>,
+): string | undefined {
+  const fixed = variableNames(launch.env)
+  const conflict = Object.keys(env).find(key => fixed.has(key.toUpperCase()))
+  if (conflict !== undefined) return `env must not set ${conflict}, which keeps ${agent.product} read-only`
+  const unsafe = unsafeVariable(agent, env)
+  if (unsafe !== undefined) return `env must not set ${unsafe}, which can let ${agent.product} do more than read`
+  return undefined
 }
 
 /** `--flag=value`, so that a value can never be read as another option. */

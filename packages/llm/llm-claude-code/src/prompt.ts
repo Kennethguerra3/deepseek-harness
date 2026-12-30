@@ -6,6 +6,7 @@
  */
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import { LlmError } from '@deepseek-ai/dsh-llm'
+import { blockElementText, toolMessageAttributes } from '@deepseek-ai/dsh-llm/conversation-elements'
 import type { ContentBlock, GenerateOptions, RequestMessage, ToolCallId } from '@deepseek-ai/dsh-llm'
 import { modelToolName, TOOL_PREFIX } from './tool-names.ts'
 
@@ -37,39 +38,15 @@ export interface ClaudeCodePrompt {
   readonly content: readonly PromptTextBlock[]
 }
 
-/**
- * `<` that a reader could take as opening or closing a message or tool-call element: any letter case, with any
- * spacing, invisible format characters, and slashes before the name. A `<` that ends the text counts too, because
- * the next block of the same message is joined after it and could supply the name.
- */
-const ELEMENT_START = /<(?=[\s\p{Cf}/]*(?:dsh-(?:message|tool-call)|$))/giu
-
-/** Keep content from closing the element that carries it or opening one of its own. */
-function escapeText(text: string): string {
-  return text.replace(ELEMENT_START, '&lt;')
-}
-
-function escapeAttribute(value: string): string {
-  return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-}
-
 /** Text of the blocks this route can send; reasoning is not replayed, and an image has no text form here. */
 function textOf(role: RequestMessage['role'], content: readonly ContentBlock[]): string {
   const parts: string[] = []
   for (const block of content) {
-    switch (block.type) {
-      case 'text':
-        if (block.text.length > 0) parts.push(escapeText(block.text))
-        break
-      case 'tool-call':
-        parts.push(`<dsh-tool-call id="${escapeAttribute(block.id)}" name="${escapeAttribute(modelToolName(block.name))}">${escapeText(block.arguments)}</dsh-tool-call>`)
-        break
-      case 'image':
-        throw new LlmError(`The Claude Code route cannot send an image in a ${role} message`, 'UNSUPPORTED_CONTENT')
-      default:
-        // Reasoning is not replayed; `LlmRuntime` removes file and tool-change blocks before a text-only route.
-        break
+    if (block.type === 'image') {
+      throw new LlmError(`The Claude Code route cannot send an image in a ${role} message`, 'UNSUPPORTED_CONTENT')
     }
+    const text = blockElementText(block, modelToolName)
+    if (text !== undefined) parts.push(text)
   }
   return parts.join('\n')
 }
@@ -115,14 +92,8 @@ export function renderPrompt(options: GenerateOptions): ClaudeCodePrompt {
         if (text.length > 0) content.push(element('role="assistant"', text))
         break
       case 'tool': {
-        const name = toolNames.get(message.toolCallId)
-        const attributes = [
-          'role="tool"',
-          `tool-call-id="${escapeAttribute(message.toolCallId)}"`,
-          ...name === undefined ? [] : [`name="${escapeAttribute(name)}"`],
-          `status="${message.isError === true ? 'error' : 'ok'}"`,
-        ]
-        content.push(element(attributes.join(' '), text.length > 0 ? text : '(no output)'))
+        const attributes = toolMessageAttributes(message.toolCallId, toolNames.get(message.toolCallId), message.isError === true)
+        content.push(element(attributes, text.length > 0 ? text : '(no output)'))
         break
       }
       case 'system':

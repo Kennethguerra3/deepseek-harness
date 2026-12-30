@@ -1,0 +1,49 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/subagent/agent-cli-catalog/README.md
+/:
+  en: 17df5799628fb7f2
+  zh: ac6c8ab0cf083717
+/deepseek-ai-dsh-agent-cli-catalog:
+  en: 725d44f1b38e54a7
+  zh: ede9a6ab13b6049f
+/deepseek-ai-dsh-agent-cli-catalog/summary:
+  en: 1b4ee01a4f1622bf
+  zh: e76a55059cd1a477
+/deepseek-ai-dsh-agent-cli-catalog/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 5b6bd00fce5371c3
+/deepseek-ai-dsh-agent-cli-catalog/use-this-package:
+  en: c40150c5bd710d51
+  zh: 5eaad3038c32d2a9
+/deepseek-ai-dsh-agent-cli-catalog/use-this-package/when-to-choose-it:
+  en: 9c410ecf7af8d673
+  zh: d9569d123e7ce460
+/deepseek-ai-dsh-agent-cli-catalog/use-this-package/minimal-configuration:
+  en: d20bca47b49a97d7
+  zh: 06bad8158fb06944
+/deepseek-ai-dsh-agent-cli-catalog/use-this-package/what-each-cli-reports:
+  en: dc1e374a73efcb53
+  zh: ea099e1dff0717e2
+/deepseek-ai-dsh-agent-cli-catalog/use-this-package/when-a-plugin-of-the-same-product-loads:
+  en: 623d64aee2ad2561
+  zh: 83e220cfa27e6796
+/deepseek-ai-dsh-agent-cli-catalog/understand-the-implementation:
+  en: c972b80406677429
+  zh: cb97690622b83953
+/deepseek-ai-dsh-agent-cli-catalog/further-exploration:
+  en: a8d73788f18544b7
+  zh: aea10e514e6f7385
+/deepseek-ai-dsh-agent-cli-catalog/model-experience:
+  en: 244ec2429638c23d
+  zh: 3771d9bf64b32eb5
+/deepseek-ai-dsh-agent-cli-catalog/model-experience/kv-cache-effect:
+  en: 968964812804cd76
+  zh: 3e66dbb8ae677b6f
+/deepseek-ai-dsh-agent-cli-catalog/known-limitations-and-deferred-work:
+  en: 48f7006608ccdffa
+  zh: 02fbe998665fc0b8
+/deepseek-ai-dsh-agent-cli-catalog/known-limitations-and-deferred-work/dev-note:
+  en: 7bf056b6db6d52aa
+  zh: fa5cce79d5486cc5

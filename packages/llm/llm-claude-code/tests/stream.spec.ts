@@ -1,6 +1,6 @@
 /** A Claude Code query's messages translate to the chunks of exactly one model response. */
 import { describe, expect, it } from 'vitest'
-import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { SDKMessage, SDKRateLimitInfo } from '@anthropic-ai/claude-agent-sdk'
 import { translateClaudeCodeStream } from '../src/stream.ts'
 import { SIGN_IN_REQUIRED_MESSAGE, SUBSCRIPTION_REQUIRED_MESSAGE } from '../src/failure.ts'
 import { indexToolNames, modelToolName } from '../src/tool-names.ts'
@@ -12,7 +12,10 @@ async function* from(messages: readonly SDKMessage[]): AsyncGenerator<SDKMessage
   yield* messages
 }
 const tools = indexToolNames([{ name: 'read', description: '', parameters: {} }, { name: LONG_NAME, description: '', parameters: {} }])
-const translate = (messages: readonly SDKMessage[]) => collect(translateClaudeCodeStream(from(messages), tools))
+const ignoreLimits = (_info: SDKRateLimitInfo): void => {}
+const translate = (messages: readonly SDKMessage[], onRateLimit = ignoreLimits) => (
+  collect(translateClaudeCodeStream(from(messages), tools, onRateLimit))
+)
 
 describe('Claude Code stream translation', () => {
   it('streams a text reply, reports disjoint usage before finish, and reads nothing after the response ends', async () => {
@@ -120,11 +123,21 @@ describe('Claude Code stream translation', () => {
     ])).rejects.toMatchObject({ code: 'QUOTA' })
   })
 
+  it('hands each usage limit Claude Code reports to the caller and keeps translating', async () => {
+    const limits: SDKRateLimitInfo[] = []
+    const info: SDKRateLimitInfo = { status: 'allowed_warning', rateLimitType: 'five_hour', utilization: 0.8, resetsAt: 1_767_003_600 }
+    const chunks = await translate([message({ type: 'rate_limit_event', rate_limit_info: info }), ...textReply('ok')], (limit) => {
+      limits.push(limit)
+    })
+    expect(limits).toEqual([info])
+    expect(chunks.at(-1)).toMatchObject({ type: 'finish', reason: { kind: 'stop' } })
+  })
+
   it.each(['ANTHROPIC_API_KEY', 'apiKeyHelper', '/login managed key'])('relays nothing from a process that uses the API key of %s', async (apiKeySource) => {
     const init = message({ type: 'system', subtype: 'init', apiKeySource })
     const seen: string[] = []
     const reading = (async () => {
-      for await (const chunk of translateClaudeCodeStream(from([init, ...textReply('ok')]), tools)) seen.push(chunk.type)
+      for await (const chunk of translateClaudeCodeStream(from([init, ...textReply('ok')]), tools, ignoreLimits)) seen.push(chunk.type)
     })()
     await expect(reading).rejects.toMatchObject({ code: 'MISSING_CREDENTIAL', message: SUBSCRIPTION_REQUIRED_MESSAGE })
     expect(seen).toEqual([])
@@ -156,7 +169,8 @@ describe('Claude Code stream translation', () => {
     expect((await translate([reply[0] as SDKMessage, ...reply])).map(chunk => chunk.type)).toEqual(['block-start', 'text-delta', 'block-end', 'usage', 'finish'])
     const seen: string[] = []
     const restarted = (async () => {
-      for await (const chunk of translateClaudeCodeStream(from([...reply.slice(0, 3), ...reply]), tools)) seen.push(chunk.type)
+      const replayed = translateClaudeCodeStream(from([...reply.slice(0, 3), ...reply]), tools, ignoreLimits)
+      for await (const chunk of replayed) seen.push(chunk.type)
     })()
     await expect(restarted).rejects.toMatchObject({
       code: 'STREAM_CLOSED', message: 'Claude Code restarted the response after part of it was relayed',

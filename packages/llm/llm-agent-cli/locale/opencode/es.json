@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "OpenCode (suscripción)",
+    "description": "Añade OpenCode al selector de modelos a través de su CLI instalada en este equipo y con la sesión de tu propio plan; inicia sesión una vez con `opencode auth login` en una terminal. Solo lectura: solo puede leer y buscar en la carpeta de la sesión. Las herramientas de dsh no están disponibles con este modelo y el modo de acceso de dsh no llega a la CLI."
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Katalog der Agent-CLIs",
+    "description": "Zeigt in den Einstellungen die Agent-CLIs, die offizielle Bundles ausführen, etwa Claude Code und Codex, mit ihrem Anmeldestatus an, auch wenn ihre Plugins ausgeschaltet sind."
+  }
+}

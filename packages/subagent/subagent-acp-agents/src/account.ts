@@ -6,11 +6,14 @@
  */
 
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type {
   AgentAccountStatus, AgentCliAccountProvider, AgentCliId, AgentCliStatusCommand, AgentCliStatusOutput,
 } from '@deepseek-ai/dsh-agent-accounts'
 import { ACP_AGENTS, type AcpAgentDefinition, type AcpAgentName } from './catalog.ts'
-import { AcpAgentError } from './failure.ts'
+import type { AcpAgentErrorCode } from './failure.ts'
+
+const NOT_INSTALLED: AcpAgentErrorCode = 'ACP_AGENT_NOT_INSTALLED'
 
 /** What a provider hands over about its CLI. */
 export interface AcpAgentAccountOptions {
@@ -53,7 +56,9 @@ export class AcpAgentAccount implements AgentCliAccountProvider {
     try {
       return { argv: [await locate(signal), ...this.definition.statusArgs], env, graceMs }
     } catch (error: unknown) {
-      if (error instanceof AcpAgentError && error.code === 'ACP_AGENT_NOT_INSTALLED') return undefined
+      // Each entry of this package is bundled on its own, so the lookup can throw another copy of AcpAgentError: the shared
+      // HarnessError and the code identify the failure across those copies.
+      if (error instanceof HarnessError && error.code === NOT_INSTALLED) return undefined
       throw error
     }
   }

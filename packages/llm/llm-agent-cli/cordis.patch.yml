@@ -1,0 +1,15 @@
+# Optional read-only model routes over agent CLIs signed in on this computer.
+# Every route is off until the user turns its row on; the Config schema supplies every default.
+- insert:
+    - id: llm-agent-cli-copilot
+      name: '@deepseek-ai/dsh-llm-agent-cli/copilot'
+      disabled: true
+    - id: llm-agent-cli-grok
+      name: '@deepseek-ai/dsh-llm-agent-cli/grok'
+      disabled: true
+    - id: llm-agent-cli-droid
+      name: '@deepseek-ai/dsh-llm-agent-cli/droid'
+      disabled: true
+    - id: llm-agent-cli-opencode
+      name: '@deepseek-ai/dsh-llm-agent-cli/opencode'
+      disabled: true

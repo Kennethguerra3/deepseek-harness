@@ -30,6 +30,10 @@
       "types": "./lib/types/assistant-stream.d.ts",
       "default": "./lib/types/assistant-stream.js"
     },
+    "./conversation-elements": {
+      "types": "./lib/types/conversation-elements.d.ts",
+      "default": "./lib/types/conversation-elements.js"
+    },
     "./typert": {
       "types": "./lib/typert.host.d.ts",
       "default": "./lib/typert.host.js"

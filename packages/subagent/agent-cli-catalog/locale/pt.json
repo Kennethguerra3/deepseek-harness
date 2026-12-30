@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Catálogo de CLIs de agente",
+    "description": "Mostra nas Configurações as CLIs de agente que os pacotes oficiais executam, como Claude Code e Codex, com o estado de login mesmo quando os plugins estão desligados."
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Codex (subscription)",
+    "description": "Adds Codex to the model picker through the Codex CLI that this bundle installs, signed in with your own ChatGPT plan; sign in once with `codex login` in a terminal. Read-only: Codex answers in the Session's folder inside its read-only sandbox, and dsh refuses every approval it asks for. dsh's tools are not available with this model, and dsh's access mode does not reach Codex. For your personal use on this computer only."
+  }
+}

@@ -187,6 +187,77 @@ describe('the agent accounts page', () => {
     expect(within(card).queryByText('claude auth login')).toBeNull()
   })
 
+  it('lists a catalog CLI that no plugin runs, with its sign-in apart from any use, and where to turn it on', async () => {
+    const { slots, list } = await bench()
+    const listed = { ...codex({ state: 'signed-out' }), id: brandString<AgentCliId>('catalog:codex'), candidate: true } as const
+    list.mockResolvedValue(ok({ accounts: [listed] }))
+    render(slots.renderSlot('root', {}))
+    const card = await screen.findByRole('listitem', { name: 'Codex' })
+    expect(within(card).getByText('Not signed in')).toBeTruthy()
+    expect(within(card).getByText('Run this command in a terminal on the computer where dsh runs, then check again.')).toBeTruthy()
+    expect(within(card).getByText('codex login')).toBeTruthy()
+    expect(within(card).queryByText(/Subagent runs/u)).toBeNull()
+    expect(within(card).getByText('Off. Turn it on in Models, under Subscriptions.')).toBeTruthy()
+  })
+
+  it.each([
+    ['llm-codex', 'Codex', 'codex login', '@deepseek-ai/dsh-llm-codex'],
+    ['llm-agent-cli-copilot', 'GitHub Copilot', 'copilot login', '@deepseek-ai/dsh-llm-agent-cli'],
+  ] as const)('lists the CLI that the model route %s registered as running, with guidance apart from subagent runs', async (
+    id, product, loginCommand, bundle,
+  ) => {
+    const { slots, list } = await bench()
+    const listed: AgentAccountEntry = {
+      id: brandString<AgentCliId>(id), product, loginCommand, configDirVariable: 'HOME', customConfigDir: false,
+      status: { state: 'signed-out' }, activations: [{ bundle, row: id, role: 'route', onDemand: false }],
+    }
+    list.mockResolvedValue(ok({ accounts: [listed] }))
+    render(slots.renderSlot('root', {}))
+    const card = await screen.findByRole('listitem', { name: product })
+    expect(within(card).getByText('Not signed in')).toBeTruthy()
+    expect(within(card).getByText('Run this command in a terminal on the computer where dsh runs, then check again.')).toBeTruthy()
+    expect(within(card).getByText(loginCommand)).toBeTruthy()
+    expect(within(card).queryByText(/Subagent runs/u)).toBeNull()
+    expect(within(card).queryByText('Off. Turn it on in Models, under Subscriptions.')).toBeNull()
+  })
+
+  it.each([
+    ['an API key', { state: 'signed-in', method: 'api-key' }, 'API key', 'warning'],
+    ['another method', { state: 'signed-in' }, 'Other', 'warning'],
+    ['the subscription', { state: 'signed-in', method: 'subscription' }, 'Subscription', 'done'],
+  ] as const)('reads the Codex route\'s sign-in with %s in terms of the route', async (_name, status, method, dot) => {
+    const { slots, list } = await bench()
+    const listed: AgentAccountEntry = {
+      id: brandString<AgentCliId>('llm-codex'), product: 'Codex', loginCommand: 'codex login', configDirVariable: 'CODEX_HOME',
+      customConfigDir: false, status,
+      activations: [{ bundle: '@deepseek-ai/dsh-llm-codex', row: 'llm-codex', role: 'route', onDemand: true }],
+    }
+    list.mockResolvedValue(ok({ accounts: [listed] }))
+    render(slots.renderSlot('root', {}))
+    const card = await screen.findByRole('listitem', { name: 'Codex' })
+    expect(within(card).getByText('Signed in').previousElementSibling?.getAttribute('data-state')).toBe(dot)
+    expect(within(card).getByText(method)).toBeTruthy()
+    expect(within(card).queryByText(/Runs bill/u)).toBeNull()
+    const warned = dot === 'warning'
+    expect(within(card).queryByText("Codex isn't signed in with your subscription, so its model route won't run. Run this command in a terminal on the computer where dsh runs, sign in with your subscription, then check again.") !== null).toBe(warned)
+    expect(within(card).queryByText('codex login') !== null).toBe(warned)
+  })
+
+  it('keeps the subagent guidance for a subagent provider whose product also has a model route', async () => {
+    const { slots, list } = await bench()
+    const listed: AgentAccountEntry = {
+      ...codex({ state: 'signed-out' }),
+      activations: [
+        { bundle: '@deepseek-ai/dsh-llm-codex', row: 'llm-codex', role: 'route', onDemand: true },
+        { bundle: '@deepseek-ai/dsh-subagent-codex', role: 'subagent', onDemand: true },
+      ],
+    }
+    list.mockResolvedValue(ok({ accounts: [listed] }))
+    render(slots.renderSlot('root', {}))
+    const card = await screen.findByRole('listitem', { name: 'Codex' })
+    expect(within(card).getByText(/^Subagent runs may fail until you sign in./u)).toBeTruthy()
+  })
+
   it('shows the sign-in command of a CLI that cannot report its sign-in', async () => {
     const { slots, list } = await bench()
     list.mockResolvedValue(ok({ accounts: [codex({ state: 'unverifiable' })] }))

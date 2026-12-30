@@ -1280,6 +1280,7 @@ describe('Node 24 lane ownership', () => {
         'packages/subagent/subagent-claude-code/tests/loader-composition.e2e.ts',
         'packages/subagent/subagent-acp-agents/tests/loader-composition.e2e.ts',
         'packages/subagent/subagent-antigravity/tests/loader-composition.e2e.ts',
+        'packages/llm/llm-agent-cli/tests/loader-composition.e2e.ts',
         'packages/team/agent-team/tests/built-lib.e2e.ts',
         'packages/experimental/browser-use-stagehand-native/tests/built-attachment.e2e.ts',
       ]),

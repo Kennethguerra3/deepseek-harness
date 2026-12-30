@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { ACP_AGENT_NAMES, ACP_AGENTS } from '../src/catalog.ts'
+import { ACP_AGENT_NAMES, ACP_AGENTS, READ_ONLY_PERMISSION } from '../src/catalog.ts'
 
 /** Anything that would let a CLI act without asking, or act at all beyond reading. */
 const FORBIDDEN = /--allow|--trust|--auto\b|--yolo|dangerously|skip-permissions|always-approve|--force|bypass/iu
@@ -49,6 +49,10 @@ describe('the catalog', () => {
       if (value === '1') expect(key).toMatch(/DISABLE|^GROK_FOLDER_TRUST$/u)
       else expect(`${key}=${value}`).not.toMatch(FORBIDDEN)
     }
+  })
+
+  it('refuses every permission request', () => {
+    expect(READ_ONLY_PERMISSION).toBe('reject')
   })
 
   it.each(ACP_AGENT_NAMES)('asks %s for its state without a sign-in command', (name) => {

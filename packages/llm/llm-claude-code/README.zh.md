@@ -27,7 +27,7 @@ Harness 循环仍然掌管对话：适配器向 CLI 声明 Harness 的工具，�
 
 本包是一个可选 bundle。在 **设置 → 模型** 的 **Claude Code（订阅）** 卡片上用开关开启它，或在 **插件** 中开启，然后在模型选择器中选择它的某个模型。先在运行 dsh 的计算机上的终端中用 `claude auth login` 登录一次；CLI 把会话保存在它自己的存储中，随包安装的 CLI 与单独安装的 `claude` 共用该会话。
 
-加载 [`ctx.agentAccounts`](../../subagent/agent-accounts/README.zh.md) 时，本路由以 `llm-claude-code` 在其中注册自己的 CLI，因此该卡片和**智能体账号**页面会显示 CLI 是否已登录、使用的是订阅及其套餐还是 API key，未登录时还显示登录命令。检查以请求所用的可执行文件和环境运行 `auth status --json`，并带上 `--setting-sources=`，即让请求不读取用户和项目设置的选项，因此本路由移除的变量（例如 `CLAUDE_CODE_USE_BEDROCK`）以及 `~/.claude/settings.json` 中的 `apiKeyHelper` 或 `env` 条目都不会改变其报告。只有请求会接受的登录才显示为订阅：第一方后端上的套餐，且没有使用 API key。Claude Code 子智能体提供方单独注册自己的 CLI，因此两者都不会显示对方的登录。
+加载 [`ctx.agentAccounts`](../../subagent/agent-accounts/README.zh.md) 时，本路由以 `llm-claude-code` 在其中注册自己的 CLI，因此该卡片和**智能体账号**页面会显示 CLI 是否已登录、使用的是订阅及其套餐还是 API key，未登录时还显示登录命令。检查以请求所用的可执行文件和环境运行 `auth status --json`，并带上 `--setting-sources=`，即让请求不读取用户和项目设置的选项，因此本路由移除的变量（例如 `CLAUDE_CODE_USE_BEDROCK`）以及 `~/.claude/settings.json` 中的 `apiKeyHelper` 或 `env` 条目都不会改变其报告。只有请求会接受的登录才显示为订阅：第一方后端上的套餐，且没有使用 API key。Claude Code 子智能体提供方单独注册自己的 CLI，因此两者都不会显示对方的登录。Claude Code 在请求期间发送的每个 `rate_limit_event` 也会作为一个用量额度窗口交给该注册：其周期、已用比例、重置时间，以及额度是接近上限还是已用完。本路由不会为此单独发送请求。
 
 模型选择器列出 CLI 为已登录账号报告的模型，例如 `default`、`sonnet` 和 `haiku`，以及每个模型接受的推理强度。该列表从 CLI 读取，不发起模型请求，并保留 `modelsMaxAgeMs`。列表未列出的模型 id 原样传给 CLI。
 
@@ -67,7 +67,9 @@ Harness 循环仍然掌管对话：适配器向 CLI 声明 Harness 的工具，�
 
 [`tools.ts`](src/tools.ts) 通过名为 `dsh` 的进程内 MCP 服务器声明请求的工具 schema。该服务器不执行任何工具：[`stream.ts`](src/stream.ts) 翻译第一条回复的 Messages API 流式事件，并在 `message_stop` 处返回，随后查询被关闭；如果 CLI 先发起调用，带 `interrupt` 的 `canUseTool` 拒绝和服务器的错误结果仍然成立。回复在部分内容已转发后重新开始，或不带流式事件整条到达时，以 `STREAM_CLOSED` 失败，本路由使用的默认重试策略不会重试它。[`tool-names.ts`](src/tool-names.ts) 映射工具名：模型看到的是 `mcp__dsh__NAME`，而超出 Messages API 64 个字符上限的名称以其前 37 个字符、一个下划线和其 SHA-256 摘要的 16 个十六进制字符声明；调用到达循环前，请求会把两种形式都映射回原名。
 
-[`prompt.ts`](src/prompt.ts) 渲染请求。Agent SDK 只接受 user 角色的输入，因此对话作为一条 user 消息传递，每条消息对应一个文本块。后续请求逐字节重复之前的块。在消息内容中，会开启或关闭 `dsh-message` 或 `dsh-tool-call` 元素的 `<`（不论大小写，也不论名称前的空白、不可见格式字符或斜杠）以 `&lt;` 发送，因此工具结果无法关闭其元素或伪造消息。
+[`prompt.ts`](src/prompt.ts) 渲染请求。Agent SDK 只接受 user 角色的输入，因此对话作为一条 user 消息传递，每条消息对应一个文本块。后续请求逐字节重复之前的块。在消息内容中，会开启或关闭 `dsh-message` 或 `dsh-tool-call` 元素的 `<`（不论大小写，也不论名称前的空白、不可见格式字符或斜杠）以 `&lt;` 发送，因此工具结果无法关闭其元素或伪造消息。元素语法和这种转义来自 [`@deepseek-ai/dsh-llm`](../llm/README.zh.md) 的 `./conversation-elements` 入口，[智能体 CLI 路由](../llm-agent-cli/README.zh.md)也使用它。
+
+[`quota.ts`](src/quota.ts) 把每个 `rate_limit_event` 转为交给 `ctx.agentAccounts` 的 `AgentQuotaWindow`：`five_hour` 变为 `five-hour`，`seven_day` 变为 `weekly`，按模型的每周额度变为 `weekly-model`，其他周期变为 `other`。`seven_day_opus` 和 `seven_day_sonnet` 共用 `weekly-model`，因此卡片显示二者中最新的报告。它只保留 0 到 1 之间的 `utilization`，以及为正数的 `resetsAt`（以秒计），并丢弃状态未知的事件。
 
 <a id="further-exploration"></a>
 ## 进一步探索

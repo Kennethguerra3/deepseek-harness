@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "智能体 CLI 模型（订阅）",
+    "description": "通过本机安装并使用你自己的套餐登录的 CLI，将 GitHub Copilot、Grok Build、Factory Droid 和 OpenCode 添加到模型选择器。请打开你使用的每个 CLI 对应的行。只读：每个 CLI 只用它自己的工具读取和搜索会话的文件夹来回答。使用这些模型时，dsh 的工具不可用，dsh 的访问模式也不会传给 CLI。"
+  }
+}

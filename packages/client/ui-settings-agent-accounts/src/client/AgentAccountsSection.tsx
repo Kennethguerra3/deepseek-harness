@@ -1,21 +1,28 @@
-/** The agent CLI accounts settings page: one read-only card per CLI with its sign-in state and method. */
+/**
+ * The agent CLI accounts settings page: one read-only card per CLI with its sign-in state and method, including the
+ * CLIs the catalog knows while no plugin runs them.
+ */
 import { useCallback, useEffect } from 'react'
 import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { AgentAccountEntry, AgentAccountStatus, AgentCliId } from '@deepseek-ai/dsh-agent-accounts/types'
-import { assertNever } from '@deepseek-ai/dsh-util-values'
-import { installationView, LoginCommand, methodText, OUTCOME_TEXT, routeStatusView, type StatusView, type Translate } from './AccountParts.tsx'
+import type { AgentAccountEntry, AgentCliId } from '@deepseek-ai/dsh-agent-accounts/types'
+import {
+  CardsSkeleton, CLI_STATUS_HINTS, isRouteEntry, LoginCommand, OutcomeNotice, routeEntryStatusView, routeStatusView, statusView,
+  type StatusHints, type StatusView, type Translate,
+} from './AccountParts.tsx'
 import type { AgentAccountsState } from './agent-accounts-controller.ts'
-import { CLAUDE_CODE_ROUTE_ID, type ClaudeCodeRouteState } from './claude-code-route-controller.ts'
+import { activationKey, CLAUDE_CODE_ROUTE, CLAUDE_CODE_ROUTE_ID, type ActivationsState } from './activation-controller.ts'
 import css from './AgentAccountsSection.module.css'
+
+const ROUTE_KEY = activationKey(CLAUDE_CODE_ROUTE)
 
 /** Page actions and the controller state they share. */
 export interface AgentAccountsSectionInjected {
   hooks: {
     agentAccounts: SnapshotStore<AgentAccountsState>
-    /** The Claude Code model route's switch, offered on the empty page. */
-    claudeCodeRoute: SnapshotStore<ClaudeCodeRouteState>
+    /** The uses' switches; the empty page offers the Claude Code model route's. */
+    activations: SnapshotStore<ActivationsState>
     /** Whether the Plugins page can be opened from here. */
     pluginsReachable: SnapshotStore<boolean>
   }
@@ -23,8 +30,8 @@ export interface AgentAccountsSectionInjected {
   load: () => Promise<void>
   /** Check one CLI's status again. */
   refresh: (id: AgentCliId) => Promise<void>
-  /** Read whether the Claude Code model route is on, unless it was read. */
-  ensureRoute: () => void
+  /** Read the uses' switches, unless they were read. */
+  ensureActivations: () => void
   /** Turn the Claude Code model route on; its CLI then registers and its card appears. */
   enableRoute: () => void
   /** Show the Plugins page's list, where the subagents are installed. */
@@ -35,24 +42,17 @@ export interface AgentAccountsSectionInjected {
 export type AgentAccountsSectionProps =
   PropsRuntime<'settings.section'> & PropsLocale<'settings.agentAccounts'> & InjectFace<AgentAccountsSectionInjected>
 
-/** What the status of a CLI that runs subagents shows. */
-function subagentStatusView(status: AgentAccountStatus, t: Translate): StatusView {
-  switch (status.state) {
-    case 'signed-in':
-      return {
-        dot: 'done', state: t('signedIn'), method: methodText(status, t),
-        hint: status.method === 'api-key' ? t('apiKeyHint') : undefined, command: false,
-      }
-    case 'signed-out':
-      return { dot: 'error', state: t('signedOut'), method: t('methodNone'), hint: t('signInHint'), command: true }
-    case 'not-installed':
-    case 'unverifiable':
-      return installationView(status.state, t)
-    case 'unknown':
-      return { dot: 'warning', state: t('unknown'), method: undefined, hint: t('unknownHint'), command: false }
-    /* v8 ignore next -- the Host sends only the five status states. */
-    default: return assertNever(status)
-  }
+/** The guidance of a CLI that a subagent provider runs. */
+const SUBAGENT_STATUS_HINTS: StatusHints = { signedOut: 'signInHint', unknown: 'unknownHint' }
+
+/**
+ * What one entry's status shows: the Claude Code route's in its own terms, another route's with a warning for a sign-in
+ * that route refuses, and a catalog entry's apart from subagent runs.
+ */
+function statusViewOf(entry: AgentAccountEntry, t: Translate): StatusView {
+  if (entry.id === CLAUDE_CODE_ROUTE_ID) return routeStatusView(entry.status, t)
+  if (isRouteEntry(entry)) return routeEntryStatusView(entry, t)
+  return statusView(entry.status, entry.candidate === true ? CLI_STATUS_HINTS : SUBAGENT_STATUS_HINTS, t)
 }
 
 function AccountCard({ entry, title, refreshing, refreshFailed, refresh, t }: {
@@ -64,7 +64,7 @@ function AccountCard({ entry, title, refreshing, refreshFailed, refresh, t }: {
   readonly refresh: (id: AgentCliId) => Promise<void>
   readonly t: Translate
 }) {
-  const view = entry.id === CLAUDE_CODE_ROUTE_ID ? routeStatusView(entry.status, t) : subagentStatusView(entry.status, t)
+  const view = statusViewOf(entry, t)
   const check = useCallback((): void => { void refresh(entry.id) }, [refresh, entry.id])
   return (
     <li className={css.card} aria-label={title}>
@@ -90,22 +90,9 @@ function AccountCard({ entry, title, refreshing, refreshFailed, refresh, t }: {
         ? <p className={css.hint}>{t('customConfigDirHint', { product: entry.product, variable: entry.configDirVariable })}</p>
         : null}
       {view.command ? <LoginCommand command={entry.loginCommand} product={title} t={t} /> : null}
+      {entry.candidate === true ? <p className={css.hint}>{t('notInUse')}</p> : null}
       {refreshFailed ? <p className={css.error} role="alert">{t('refreshFailed')}</p> : null}
     </li>
-  )
-}
-
-/** Placeholder cards while the first read is pending, one per CLI the page usually lists. */
-function CardsSkeleton({ label }: { readonly label: string }) {
-  return (
-    <ul className={css.cards} role="status" aria-label={label} aria-busy="true">
-      {[0, 1].map(index => (
-        <li key={index} className={css.card} aria-hidden="true">
-          <span className={`${css.skeletonBar} ${css.skeletonTitle} ${css.skeletonFill}`} />
-          <span className={`${css.skeletonBar} ${css.skeletonLine} ${css.skeletonFill}`} />
-        </li>
-      ))}
-    </ul>
   )
 }
 
@@ -125,20 +112,21 @@ function titleOf({ id, product }: AgentAccountEntry, accounts: readonly AgentAcc
 
 /**
  * What the empty page offers: turning on the Claude Code model route, whose CLI then registers here, and the Plugins
- * page, where the subagents are installed.
- * @param props - the route's switch, whether Plugins can be opened, the actions, and localized text.
+ * page, where the subagents are installed. The page is empty only while the Host lists no CLI, not even the catalog's.
+ * @param props - the switches, whether Plugins can be opened, the actions, and localized text.
  * @returns The notice and the actions available to the current Peer.
  */
-function EmptyAccounts({ route, pluginsReachable, enableRoute, openPlugins, t }: {
-  readonly route: ClaudeCodeRouteState
+function EmptyAccounts({ activations, pluginsReachable, enableRoute, openPlugins, t }: {
+  readonly activations: ActivationsState
   readonly pluginsReachable: boolean
   readonly enableRoute: () => void
   readonly openPlugins: () => void
   readonly t: Translate
 }) {
-  const offerRoute = route.phase === 'ready' && route.bundle !== null && !route.bundle.enabled && !route.bundle.locked
+  const route = activations.views[ROUTE_KEY]
+  const offerRoute = activations.phase === 'ready' && route?.installed === true && !route.enabled && !route.locked
   const enableButton = offerRoute
-    ? <Button variant="outline" size="sm" disabled={route.switching} onClick={enableRoute}>{t('enableRoute')}</Button>
+    ? <Button variant="outline" size="sm" disabled={activations.switching !== null} onClick={enableRoute}>{t('enableRoute')}</Button>
     : null
   const pluginsButton = pluginsReachable
     ? <Button variant="ghost" size="sm" onClick={openPlugins}>{t('openPlugins')}</Button>
@@ -149,24 +137,26 @@ function EmptyAccounts({ route, pluginsReachable, enableRoute, openPlugins, t }:
       {enableButton === null && pluginsButton === null
         ? null
         : <div className={css.emptyActions}>{enableButton}{pluginsButton}</div>}
-      {route.outcome === null ? null : <p className={css.hint} role="status">{t(OUTCOME_TEXT[route.outcome])}</p>}
+      {activations.outcome?.key === ROUTE_KEY
+        ? <OutcomeNotice outcome={activations.outcome.outcome} product={t('routeTitle')} t={t} />
+        : null}
     </div>
   )
 }
 
 /**
- * Render each registered agent CLI's sign-in state, method, and the terminal command that signs it in.
+ * Render each listed agent CLI's sign-in state, method, and the terminal command that signs it in.
  * @param props - Page actions, the shared state Hooks, and localized text.
  * @returns The settings section.
  */
 export function AgentAccountsSection({
-  useAgentAccounts, useClaudeCodeRoute, usePluginsReachable, load, refresh, ensureRoute, enableRoute, openPlugins, close, t,
+  useAgentAccounts, useActivations, usePluginsReachable, load, refresh, ensureActivations, enableRoute, openPlugins, close, t,
 }: AgentAccountsSectionProps) {
   const state = useAgentAccounts(value => value)
-  const route = useClaudeCodeRoute(value => value)
+  const activations = useActivations(value => value)
   const pluginsReachable = usePluginsReachable(value => value)
   useEffect(() => { void load() }, [load])
-  useEffect(() => { ensureRoute() }, [ensureRoute])
+  useEffect(() => { ensureActivations() }, [ensureActivations])
   const retry = useCallback((): void => { void load() }, [load])
   const showPlugins = useCallback((): void => {
     close()
@@ -187,9 +177,14 @@ export function AgentAccountsSection({
           </div>
         )
         : null}
-      {waiting && state.accounts.length === 0 ? <CardsSkeleton label={t('loading')} /> : null}
+      {waiting && state.accounts.length === 0
+        ? <CardsSkeleton label={t('loading')} listClass={css.cards} cardClass={css.card} />
+        : null}
       {state.phase === 'ready' && state.accounts.length === 0
-        ? <EmptyAccounts route={route} pluginsReachable={pluginsReachable} enableRoute={enableRoute} openPlugins={showPlugins} t={t} />
+        ? (
+          <EmptyAccounts activations={activations} pluginsReachable={pluginsReachable} enableRoute={enableRoute}
+            openPlugins={showPlugins} t={t} />
+        )
         : null}
       {state.accounts.length === 0 ? null : (
         <ul className={css.cards}>

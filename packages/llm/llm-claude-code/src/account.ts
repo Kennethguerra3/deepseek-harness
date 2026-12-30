@@ -19,6 +19,8 @@ const NO_SETTING_SOURCES = '--setting-sources='
 /** The Claude Code CLI as the route's requests run it. */
 export class RouteAccount extends ClaudeCodeAccount {
   protected override readonly cliOptions = [NO_SETTING_SOURCES]
+  /** Claude Code reports the subscription's usage limits with each request, which the route hands on. */
+  readonly quota = { kind: 'requests' } as const
 
   /** @param config - the route's executable, child environment, and termination grace. */
   constructor(config: ResolvedConfig) {

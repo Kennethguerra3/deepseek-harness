@@ -34,6 +34,18 @@
       "types": "./lib/types/opencode.d.ts",
       "default": "./lib/opencode.js"
     },
+    "./catalog": {
+      "types": "./lib/types/catalog.d.ts",
+      "default": "./lib/catalog.js"
+    },
+    "./executable": {
+      "types": "./lib/types/executable.d.ts",
+      "default": "./lib/executable.js"
+    },
+    "./account": {
+      "types": "./lib/types/account.d.ts",
+      "default": "./lib/account.js"
+    },
     "./src/*": "./src/*",
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json",
@@ -56,6 +68,9 @@
     "lib/grok.js",
     "lib/droid.js",
     "lib/opencode.js",
+    "lib/catalog.js",
+    "lib/executable.js",
+    "lib/account.js",
     "grok-read-only.md",
     "lib/types/**/*.d.ts",
     "lib/types/**/*.d.ts.map",

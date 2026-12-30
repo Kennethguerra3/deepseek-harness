@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Codex (abonnement)",
+    "description": "Ajoute Codex au sélecteur de modèles via la CLI Codex installée avec ce bundle et connectée avec votre propre abonnement ChatGPT ; connectez-vous une fois avec `codex login` dans un terminal. Lecture seule : Codex répond dans le dossier de la session, dans son bac à sable en lecture seule, et dsh refuse toute approbation qu’il demande. Les outils de dsh ne sont pas disponibles avec ce modèle, et le mode d’accès de dsh ne s’applique pas à Codex. Réservé à votre usage personnel sur cet ordinateur."
+  }
+}

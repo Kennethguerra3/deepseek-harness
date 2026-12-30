@@ -55,6 +55,14 @@ describe('Claude Code turn options', () => {
 })
 
 describe('Claude Code model turn', () => {
+  it('hands the usage limits a request reports to the runtime', async () => {
+    const info = { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.4 } as const
+    const limit = message({ type: 'rate_limit_event', rate_limit_info: info })
+    const { runtime, rateLimits } = fakeRuntime([{ messages: [limit, ...textReply('ok')] }])
+    await collect(streamTurn(runtime, request(), false))
+    expect(rateLimits).toEqual([info])
+  })
+
   it('sends the rendered prompt as one user message, streams the response, and ends the process before it returns', async () => {
     const { runtime, queries, children, teardownFailures } = fakeRuntime([{ messages: textReply('ok') }], {}, { exitOnTerminate: false })
     const turn = streamTurn(runtime, request({ system: 'Be brief.' }), false)

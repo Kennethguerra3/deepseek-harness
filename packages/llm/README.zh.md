@@ -1,5 +1,5 @@
 ---
-description: "LLM（大语言模型）能力包组：一个提供方无关的模型调用服务、DeepSeek、pi-ai 与 Claude Code 提供方适配器、请求重试执行，以及具备回放感知的 token 计量。"
+description: "LLM（大语言模型）能力包组：一个提供方无关的模型调用服务、DeepSeek、pi-ai、Claude Code 与智能体 CLI 提供方适配器、请求重试执行，以及具备回放感知的 token 计量。"
 kind: "package-group"
 ---
 
@@ -30,6 +30,8 @@ llm 组提供 harness 的模型调用能力：一个提供方无关的服务，�
 | [`llm-deepseek-api-key/`](llm-deepseek-api-key/README.zh.md) | API key 鉴权与 official 模型发现 | `ctx.llm` |
 | [`llm-deepseek-account/`](llm-deepseek-account/README.zh.md) | 账号 token 鉴权、失效处理与模型发现 | `ctx.llm` |
 | [`llm-claude-code/`](llm-claude-code/README.zh.md) | 通过官方 Agent SDK，经由已登录的 Claude Code CLI 发送每个请求 | `ctx.llm` |
+| [`llm-agent-cli/`](llm-agent-cli/README.zh.md) | 以只读方式，通过已登录的 GitHub Copilot、Grok Build、Factory Droid 或 OpenCode CLI 回答会话中的对话 | `ctx.llm` |
+| [`llm-codex/`](llm-codex/README.zh.md) | 以只读方式，通过用 ChatGPT 套餐登录的 Codex 回答会话中的对话 | `ctx.llm` |
 | [`llm-pi-ai/`](llm-pi-ai/README.zh.md) | 通过 pi-ai 目录与协议格式服务配置的提供方路由，包括手工声明的网关 | 注册到 `ctx.llm` |
 | [`deepseek-llm-api-extensions/`](deepseek-llm-api-extensions/README.zh.md) | 在官方 DeepSeek 请求上注册具有生命周期归属的顶层字段与 `x-deepseek-harness-` 标头 | `ctx.deepseekLlmApiExtensions` |
 | [`plugin-package-inventory-deepseek/`](plugin-package-inventory-deepseek/README.zh.md) | 为官方 DeepSeek 请求贡献当前启用的 Loader 包清单 | 贡献 `dsh_plugin_packages` |

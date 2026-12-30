@@ -5,7 +5,7 @@
  * limit and returns only after its process has exited.
  */
 import type {
-  AccountInfo, EffortLevel, ModelInfo, Options, SDKMessage, SDKUserMessage,
+  AccountInfo, EffortLevel, ModelInfo, Options, SDKMessage, SDKRateLimitInfo, SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk'
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
@@ -58,6 +58,8 @@ export interface ClaudeCodeRuntime {
   workDirectory(): Promise<string>
   /** Report a process that could not be closed or observed after its operation ended. */
   onTeardownFailure(error: unknown): void
+  /** Keep a subscription usage limit that Claude Code reported during a request. */
+  reportRateLimit(info: SDKRateLimitInfo): void
 }
 
 /** Effort levels the Agent SDK accepts, least to greatest. */
@@ -251,7 +253,7 @@ export async function* streamTurn(
       prompt: singleMessage([...prompt.content]),
       options: turnOptions(runtime, operation, options, prompt.systemPrompt, adaptiveThinking),
     })
-    yield* translateClaudeCodeStream(watched(query, watchdog), toolNames)
+    yield* translateClaudeCodeStream(watched(query, watchdog), toolNames, (info) => { runtime.reportRateLimit(info) })
   } catch (error: unknown) {
     throw operationFailure(error, watchdog.signal, STREAM_IDLE_CODE, 'Claude Code sent nothing')
   } finally {

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Modelos via CLI de agente (assinatura)",
+    "description": "Adiciona o GitHub Copilot, o Grok Build, o Factory Droid e o OpenCode ao seletor de modelos por meio das CLIs instaladas neste computador e conectadas com o seu próprio plano. Ative a linha de cada CLI que você usa. Somente leitura: cada CLI responde apenas com as próprias ferramentas para ler e pesquisar a pasta da sessão. As ferramentas do dsh não estão disponíveis com estes modelos, e o modo de acesso do dsh não chega à CLI."
+  }
+}

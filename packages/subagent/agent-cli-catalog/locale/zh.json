@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "智能体 CLI 目录",
+    "description": "在设置中列出官方 bundle 运行的智能体 CLI（如 Claude Code 和 Codex）及其登录状态，即使对应插件处于关闭状态。"
+  }
+}

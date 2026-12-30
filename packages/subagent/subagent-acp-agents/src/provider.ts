@@ -16,15 +16,15 @@ import {
 import { DEFAULT_DISPOSE_EOF_GRACE_MS, DEFAULT_DISPOSE_GRACE_MS, startAcpRun } from '@deepseek-ai/dsh-subagent-acp/run'
 import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
 import { AcpAgentAccount } from './account.ts'
-import { ACP_AGENTS, type AcpAgentDefinition, type AcpAgentName } from './catalog.ts'
+import {
+  ACP_AGENTS, configuredEnvironmentProblem, MODEL_PATTERN, READ_ONLY_PERMISSION, readOnlyGuard, unsafeVariable,
+  type AcpAgentDefinition, type AcpAgentName,
+} from './catalog.ts'
 import { locateAgent } from './executable.ts'
 import { AcpAgentError } from './failure.ts'
 
 /** The id the Claude Code model route registers its sign-in under; a subagent provider must not take it. */
 const RESERVED_PROVIDER_NAME: ClaudeCodeRouteAccountId = 'llm-claude-code'
-
-/** A model id such as `provider/model-1.5`; it cannot start like a command-line option. */
-const MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/-]*$/u
 
 /** The location and model of one CLI, and the output limits, environment, and process-release settings of its provider. */
 export interface AcpAgentConfig {
@@ -107,16 +107,6 @@ function causeCode({ cause }: Error): string {
   return isCode ? ` (code: ${code})` : ''
 }
 
-/** The names in upper case: Windows matches them without case, so `copilot_allow_all` is the same variable there. */
-function variableNames(env: Readonly<Record<string, string>>): ReadonlySet<string> {
-  return new Set(Object.keys(env).map(name => name.toUpperCase()))
-}
-
-/** The first entry that can widen what the CLI may do, by the name it has in the environment. */
-function unsafeVariable(agent: AcpAgentDefinition, env: Readonly<NodeJS.ProcessEnv>): string | undefined {
-  return Object.entries(env).find(([key, value]) => value !== undefined && agent.unsafeVariables.includes(key.toUpperCase()))?.[0]
-}
-
 class AcpAgentProvider implements SubagentProvider {
   readonly capabilities: SubagentCapabilities = NO_START_CAPABILITIES
   readonly inheritsParentContext = false
@@ -132,11 +122,8 @@ class AcpAgentProvider implements SubagentProvider {
     const launch = this.agent.launch(config.model)
     this.args = launch.args
     this.env = { ...config.env, ...launch.env }
-    const fixed = variableNames(launch.env)
-    const conflict = Object.keys(config.env).find(key => fixed.has(key.toUpperCase()))
-    if (conflict !== undefined) rejectConfig(`env must not set ${conflict}, which keeps ${this.agent.product} read-only`)
-    const unsafe = unsafeVariable(this.agent, config.env)
-    if (unsafe !== undefined) rejectConfig(`env must not set ${unsafe}, which can let ${this.agent.product} do more than read`)
+    const problem = configuredEnvironmentProblem(this.agent, launch, config.env)
+    if (problem !== undefined) rejectConfig(problem)
   }
 
   async start(request: ResolvedSubagentStartRequest): Promise<SubagentRun> {
@@ -149,13 +136,8 @@ class AcpAgentProvider implements SubagentProvider {
       command: await this.locate(request.signal),
       args: [...this.args],
       cwd,
-      permission: 'reject',
-      guard: {
-        allowedToolKinds: ['read', 'search'],
-        requiredConfig: this.agent.requiredConfig,
-        maxMessageBytes,
-        maxOutputLength,
-      },
+      permission: READ_ONLY_PERMISSION,
+      guard: readOnlyGuard(this.agent, { maxMessageBytes, maxOutputLength }),
       env: { ...this.env },
       disposeEofGraceMs,
       disposeGraceMs,

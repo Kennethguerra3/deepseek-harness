@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Catalogue des CLI d'agent",
+    "description": "Affiche dans les Paramètres les CLI d'agent que lancent les bundles officiels, comme Claude Code et Codex, avec leur état de connexion même lorsque leurs plugins sont désactivés."
+  }
+}
