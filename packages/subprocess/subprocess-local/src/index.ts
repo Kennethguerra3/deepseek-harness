@@ -203,7 +203,11 @@ export class LocalSubprocessRuntime extends SubprocessRuntime {
     const extensions = process.platform === 'win32' && extname(command) === ''
       ? (environmentValue(env, 'PATHEXT') ?? '.COM;.EXE;.BAT;.CMD').split(';')
       : ['']
-    return path.split(delimiter).flatMap(directory =>
+    const directories = path.split(delimiter)
+    // An empty entry beside others, such as the one a trailing `;` leaves, would search the Host's working directory,
+    // which can be an untrusted workspace.
+    const named = directories.filter(directory => directory !== '')
+    return (named.length === 0 ? directories : named).flatMap(directory =>
       extensions.map(extension => resolve(process.cwd(), directory, command + extension)))
   }
 

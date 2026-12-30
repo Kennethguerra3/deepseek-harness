@@ -2,7 +2,7 @@ import { PassThrough } from 'node:stream'
 import os from 'node:os'
 import { syncBuiltinESMExports } from 'node:module'
 import { describe, expect, it, vi } from 'vitest'
-import { basename, dirname, join, relative, resolve } from 'node:path'
+import { basename, delimiter, dirname, join, relative, resolve } from 'node:path'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { Context } from '@deepseek-ai/cordis'
@@ -281,6 +281,8 @@ describe('LocalSubprocessRuntime', () => {
         .toEqual([resolve('/explicit', 'tool.EXE')])
       expect(candidates('tool.exe', {})).toEqual([resolve(process.cwd(), 'tool.exe')])
       expect(candidates('tool', { PATH: '/bin' })).toHaveLength(4)
+      expect(candidates('tool.exe', { PATH: ['', '/bin', '', '/sbin', ''].join(delimiter) }))
+        .toEqual([resolve('/bin', 'tool.exe'), resolve('/sbin', 'tool.exe')])
       await expect(ctx.subprocess.resolveExecutable(String.raw`bin\server.exe`))
         .rejects.toThrow('is a relative path')
     } finally {
