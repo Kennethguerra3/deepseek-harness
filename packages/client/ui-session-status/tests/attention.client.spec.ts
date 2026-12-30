@@ -4,11 +4,11 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionPendingInteraction } from '@deepseek-ai/dsh-client-ui-session/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { afterEach, expect, it, vi } from 'vitest'
-import { installDesktopAttention } from '../src/client/attention.ts'
+import {
+  desktopAttention, installAttention, SessionAttentionRelay, type SessionAttentionSink,
+} from '../src/client/attention.ts'
 import { UiSessionStatus } from '../src/client/status.ts'
 import type { DesktopSessionAttentionBridge, SessionReadState } from '../src/types.ts'
-
-type Bridge = 'desktop' | 'web' | 'old' | 'missing'
 
 const sid = (value: string): SessionId => value as SessionId
 const question = (id: SessionId) => ({ key: `question:${id}`, kind: 'question', sessionId: id }) as SessionPendingInteraction
@@ -21,7 +21,7 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-function setup(options: { bridge?: Bridge; baseline?: readonly SessionReadState[] } = {}) {
+function setup(options: { baseline?: readonly SessionReadState[] } = {}) {
   const ctx = new Context()
   roots.push(ctx)
   let statusListener: ((id: SessionId, running: boolean) => void) | undefined
@@ -35,18 +35,11 @@ function setup(options: { bridge?: Bridge; baseline?: readonly SessionReadState[
   const list = createSnapshotStore<SessionListState>({ ids: [], byId: {}, phase: 'ready', projectionsBySession: {} })
   const sessions: Pick<ISessions, 'list' | 'binding'> = { list, binding: () => undefined }
   const pending = createSnapshotStore<ReadonlyMap<SessionId, SessionPendingInteraction>>(new Map())
-  const status = new UiSessionStatus(ctx, sessions, pending)
-  const notify = vi.fn<DesktopSessionAttentionBridge['notify']>(async () => {})
-  const attention: DesktopSessionAttentionBridge = { notify, subscribe: () => () => {} }
-  const carriers: Record<Bridge, object | undefined> = {
-    desktop: { protocolVersion: 1, attention },
-    web: undefined,
-    old: { protocolVersion: 0, attention },
-    missing: { protocolVersion: 1 },
-  }
-  vi.stubGlobal('dshDesktop', carriers[options.bridge ?? 'desktop'])
+  const notify = vi.fn<SessionAttentionSink['notify']>(async () => {})
+  const sink: SessionAttentionSink = { notify, subscribe: () => () => {} }
+  const status = new UiSessionStatus(ctx, sessions, pending, sink)
   if (options.baseline !== undefined) status.reading.replace(options.baseline)
-  installDesktopAttention(ctx, status, sessions)
+  installAttention(ctx, status, sessions, sink)
   const row = (id: SessionId, title: string, summary: Partial<SessionSummary> = {}, listed = true) => {
     list.update((draft) => {
       if (listed) draft.ids.push(id)
@@ -138,13 +131,14 @@ it('reports completions of listed top-level Sessions only and pending interactio
   expect(b.notify).toHaveBeenCalledTimes(2)
 })
 
-it.each(['web', 'old', 'missing'] as const)('does not observe without a compatible Desktop bridge: %s', (bridge) => {
-  const b = setup({ bridge, baseline: [] })
-  b.row(top, 'Example task')
-  b.running(top, false)
-  b.ended(top, 1)
-  b.ask(top)
-  expect(b.notify).not.toHaveBeenCalled()
+it('reads the Desktop bridge of protocol version 1 only', () => {
+  const bridge: DesktopSessionAttentionBridge = { notify: async () => {}, subscribe: () => () => {} }
+  vi.stubGlobal('dshDesktop', { protocolVersion: 1, attention: bridge })
+  expect(desktopAttention()).toBe(bridge)
+  for (const carrier of [undefined, { protocolVersion: 0, attention: bridge }, { protocolVersion: 1 }]) {
+    vi.stubGlobal('dshDesktop', carrier)
+    expect(desktopAttention()).toBeUndefined()
+  }
 })
 
 it('stops observing when the plugin is disposed', async () => {
@@ -164,8 +158,37 @@ it('reports a rejected request without stopping later requests', async () => {
   b.row(top, 'Example task')
   b.ask(top)
   await rejected.catch(() => {})
-  expect(warning).toHaveBeenCalledExactlyOnceWith('desktop session: attention request failed', expect.any(Error))
+  expect(warning).toHaveBeenCalledExactlyOnceWith('session-status: attention request failed', expect.any(Error))
   b.running(top, false)
   b.ended(top, 1)
   expect(b.notify).toHaveBeenLastCalledWith({ kind: 'completed', sessionId: top, title: 'Example task' })
+})
+
+it('relays reminders to the attached sink and its clicks to every subscriber until it is detached', async () => {
+  const relay = new SessionAttentionRelay()
+  await expect(relay.notify({ kind: 'completed', sessionId: top, title: 'Example task' })).resolves.toBeUndefined()
+
+  let click: ((sessionId: SessionId) => void) | undefined
+  const unsubscribe = vi.fn()
+  const notify = vi.fn<SessionAttentionSink['notify']>(async () => {})
+  const detach = relay.attach({ notify, subscribe: (listener) => { click = listener; return unsubscribe } })
+  const opened: SessionId[] = []
+  const stop = relay.subscribe((sessionId) => { opened.push(sessionId) })
+  await relay.notify({ kind: 'failed', sessionId: top, title: 'Example task' })
+  expect(notify).toHaveBeenCalledExactlyOnceWith({ kind: 'failed', sessionId: top, title: 'Example task' })
+  click?.(top)
+  stop()
+  click?.(sid('after-unsubscribe'))
+  expect(opened).toEqual([top])
+
+  const replacement = vi.fn<SessionAttentionSink['notify']>(async () => {})
+  const detachReplacement = relay.attach({ notify: replacement, subscribe: () => () => {} })
+  detach()
+  expect(unsubscribe).toHaveBeenCalledOnce()
+  await relay.notify({ kind: 'completed', sessionId: top, title: 'Example task' })
+  expect(replacement).toHaveBeenCalledOnce()
+  detachReplacement()
+  await relay.notify({ kind: 'completed', sessionId: top, title: 'Example task' })
+  expect(replacement).toHaveBeenCalledOnce()
+  expect(notify).toHaveBeenCalledOnce()
 })

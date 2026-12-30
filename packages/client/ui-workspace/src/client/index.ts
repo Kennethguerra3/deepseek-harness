@@ -32,7 +32,6 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 // Type-only: pulls the useSessionStatus root standard-hook merge.
 import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
-import type { DesktopSessionAttentionBridge } from '@deepseek-ai/dsh-client-ui-session-status/types'
 import {
   type ArchiveSessionInjected, type DirectoryFlowSlotName, type EditProjectDialogInjected, type ForkSessionInjected,
   menuOpenStateFactory, type PinSessionInjected, type SessionArchiveConfirmInjected, type SessionArchiveConfirmRequest,
@@ -80,9 +79,9 @@ declare module '@deepseek-ai/cordis' {
      */
     'workspace/archive-notice'(sessionId: SessionId, next: () => Promise<ArchiveNotice | undefined>): Promise<ArchiveNotice | undefined>
     /**
-     * Replace the archive notice when an admitted background operation fails.
+     * Replace the archive notice when an admitted background operation fails or keeps what it would have removed, such as a kept checkout.
      * @param sessionId - Session whose successful archive remains in effect.
-     * @param text - localized failure and recovery guidance.
+     * @param text - localized warning and recovery guidance.
      * @mode emit
      */
     'workspace/archive-followup-failed'(sessionId: SessionId, text: string): void
@@ -94,7 +93,7 @@ declare module '@deepseek-ai/cordis' {
     'workspace/archive-followup-settled'(sessionId: SessionId): void
     /**
      * Announce the Sessions one Workspace archive action archived. The action's own notice reports
-     * only the count; listeners own any per-Session follow-up and report failures through
+     * only the count; listeners own any per-Session follow-up and report warnings through
      * `workspace/archive-followup-failed`.
      * @param sessionIds - Sessions this action archived, in Workspace order; never empty.
      * @mode emit
@@ -324,25 +323,19 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     },
   }
   registerToasts(ctx, viewStore, toastActions)
-  // A Desktop notification can outlive its Session or name one archived since it appeared.
-  const carrier = (globalThis as typeof globalThis & {
-    dshDesktop?: { readonly protocolVersion: number; readonly attention?: DesktopSessionAttentionBridge }
-  }).dshDesktop
-  const attention = carrier?.protocolVersion === 1 ? carrier.attention : undefined
-  if (attention !== undefined) {
-    ctx.effect(() => attention.subscribe((sessionId) => {
-      if (archivedSet.getSnapshot().has(sessionId)) {
-        notify({ kind: 'archivedNotOpenable' })
-        return
-      }
-      try {
-        openSession(sessionId)
-      } catch (error: unknown) {
-        console.warn('desktop notification Session unavailable:', error)
-        notify({ kind: 'sessionUnavailable' })
-      }
-    }), 'ui-workspace: desktop attention navigation')
-  }
+  // A Desktop or browser notification can outlive its Session or name one archived since it appeared.
+  ctx.effect(() => ctx.uiSession.sessionStatus.attention.subscribe((sessionId) => {
+    if (archivedSet.getSnapshot().has(sessionId)) {
+      notify({ kind: 'archivedNotOpenable' })
+      return
+    }
+    try {
+      openSession(sessionId)
+    } catch (error: unknown) {
+      console.warn('session notification Session unavailable:', error)
+      notify({ kind: 'sessionUnavailable' })
+    }
+  }), 'ui-workspace: session attention navigation')
   const rowToastInjected = (): Pick<RowToastInjected, 'hooks' | 'dismissToast'> => ({
     hooks: { toast: rowToast },
     dismissToast: () => { rowToast.set(null) },

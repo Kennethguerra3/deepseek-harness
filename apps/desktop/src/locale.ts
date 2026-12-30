@@ -906,7 +906,7 @@ export const es = {
   mandatoryNotification: 'Regrese a la aplicación para confirmar la instalación y reiniciar.',
   sessionAttentionCompleted: 'La sesión terminó.',
   sessionAttentionFailed: 'La sesión falló.',
-  sessionAttentionNeedsInput: 'La sesión necesita su intervención.',
+  sessionAttentionNeedsInput: 'La sesión necesita tu intervención.',
 } satisfies DesktopMessages
 
 /** French dictionary, checked against the English keys. */

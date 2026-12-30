@@ -10,6 +10,7 @@ import type { SessionPendingInteraction } from '@deepseek-ai/dsh-client-ui-sessi
 // Retains ui-session's Context and Slot prop declarations for every consumer of this face.
 export type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { SessionAttentionSink } from './attention.ts'
 import { SessionReadModel } from './model.ts'
 
 /** Independent UI status facts for one Session identity. */
@@ -76,11 +77,14 @@ export class UiSessionStatus extends Service implements HostObservable<SessionSt
    * @param ctx - Client root context; its generated `sessionStatus` Remote namespace sends reading marks.
    * @param sessions - Controller-owned Session catalog and bindings.
    * @param pendingInteractions - effective pending request by Session, published by ui-session.
+   * @param attention - Reminder clicks that ask this window to open a Session, from the Desktop native or browser
+   *   notifications this window presents.
    */
   constructor(
     ctx: Context,
     private readonly sessions: Pick<ISessions, 'list' | 'binding'>,
     private readonly pendingInteractions: HostObservable<ReadonlyMap<SessionId, SessionPendingInteraction>>,
+    readonly attention: Pick<SessionAttentionSink, 'subscribe'>,
   ) {
     super(ctx, 'uiSession:sessionStatus')
     const reading = new SessionReadModel(ctx.remote.sessionStatus)

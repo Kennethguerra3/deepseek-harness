@@ -3,26 +3,26 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-session-status/README.md
 /:
-  en: dc68a4aaa22727ac
-  zh: aef571e08a364bf1
+  en: f85e6c9f985befc1
+  zh: 7ed9ca8f463235bf
 /deepseek-ai-dsh-client-ui-session-status:
   en: d572f680cca905e6
   zh: 7c397a1fb746b47f
 /deepseek-ai-dsh-client-ui-session-status/summary:
-  en: 5fe776aee839b428
-  zh: 5c183742a98dded0
+  en: 341ef0b827170388
+  zh: 36a388a6f9f3b73c
 /deepseek-ai-dsh-client-ui-session-status/table-of-contents:
   en: d152484eb41ac6b4
   zh: 7b30b973a849247d
 /deepseek-ai-dsh-client-ui-session-status/use-this-package:
-  en: e68512c82474c3ca
-  zh: 8434eade9753fa47
+  en: 7cf0ec1a408e6b2a
+  zh: e0e765ad34ec5e64
 /deepseek-ai-dsh-client-ui-session-status/understand-the-implementation:
-  en: f7acd271acff160c
-  zh: 38925c166881e4d7
+  en: 3493a98a0e7a9d03
+  zh: e23a8bd84c118e0b
 /deepseek-ai-dsh-client-ui-session-status/further-exploration:
-  en: eb2ac0847fe0bb60
-  zh: addbdb136c8f97ea
+  en: 3e39dd44cb420d4d
+  zh: c4565362e50c472a
 /deepseek-ai-dsh-client-ui-session-status/model-experience:
   en: 745f3b288309a4b3
   zh: e4150220b50a0338
@@ -30,8 +30,8 @@
   en: a4bc54a4825f89d2
   zh: 1a96ffe54bc0192e
 /deepseek-ai-dsh-client-ui-session-status/known-limitations-and-deferred-work:
-  en: 5b943fd8ae915165
-  zh: 6fef8084844267b0
+  en: a1307239cd151a2b
+  zh: 9bc6d1104cda7dfb
 /deepseek-ai-dsh-client-ui-session-status/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 6df6019931844fb2

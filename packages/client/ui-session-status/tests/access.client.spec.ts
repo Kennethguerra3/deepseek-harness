@@ -85,7 +85,8 @@ async function harness(initiallyAllowed: boolean, driven = false) {
     list: createSnapshotStore<SessionListState>({ ids: [], byId: {}, phase: 'ready', projectionsBySession: {} }),
     binding: () => undefined,
   } as never)
-  ctx.provide('slots', { provideRoot: () => () => {} } as never)
+  ctx.provide('slots', { provideRoot: () => () => {}, inject: () => () => {} } as never)
+  ctx.provide('locale', { register: () => () => {}, bind: () => (key: string) => key } as never)
   ctx.provide('uiSession', {
     pendingInteractions: createSnapshotStore<ReadonlyMap<SessionId, SessionPendingInteraction>>(new Map()),
   } as never)

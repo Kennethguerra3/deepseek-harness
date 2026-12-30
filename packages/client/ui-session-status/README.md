@@ -1,5 +1,5 @@
 ---
-description: "Client Session status table and useSessionStatus hook over Host reading records: running state, the effective pending interaction, and read or unread reminders shared by clients of one running Host."
+description: "Client Session status table and useSessionStatus hook over Host reading records: running state, the effective pending interaction, read or unread reminders shared by clients of one running Host, and Desktop or browser notifications when a Session finishes, fails, or needs input."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Show each Session's running state, highest-precedence pending interaction, and read or unread reminder from one Client status table. Reminders come from reading records this package keeps in Host memory: they survive a browser refresh while the Host remains running, and connected clients share manual marks and acknowledgements, including completions that occur while every client is offline. Reading marks do not change conversation history or model requests.
+Show each Session's running state, highest-precedence pending interaction, and read or unread reminder from one Client status table. Reminders come from reading records this package keeps in Host memory: they survive a browser refresh while the Host remains running, and connected clients share manual marks and acknowledgements, including completions that occur while every client is offline. Reading marks do not change conversation history or model requests. In Desktop, or in a browser after you turn notifications on, a background window shows a notification when a Session finishes, fails, or needs input.
 
 ## Table of Contents
 
@@ -25,9 +25,11 @@ Show each Session's running state, highest-precedence pending interaction, and r
 <a id="use-this-package"></a>
 ## Use this package
 
-The Web bundle's single `ui-session-status` row loads both faces: the Host reading service `ctx.sessionStatus` and, after [`dsh-client-ui-session`](../ui-session/README.md), the Client plugin, which the Web client requires at startup. A composition without this package has no status table and no `useSessionStatus` hook, and profiles without the Web bundle run no reading service. The package has no configuration fields or persistent storage. Restarting the Host or reloading this plugin discards every record: history reads as read again, and no earlier turn outcome survives.
+The Web bundle's single `ui-session-status` row loads both faces: the Host reading service `ctx.sessionStatus` and, after [`dsh-client-ui-session`](../ui-session/README.md), the Client plugin, which the Web client requires at startup. A composition without this package has no status table and no `useSessionStatus` hook, and profiles without the Web bundle run no reading service. The package has no configuration fields; its only persistent storage is the per-browser notification choice described below. Restarting the Host or reloading this plugin discards every record: history reads as read again, and no earlier turn outcome survives.
 
-In Desktop, the Client plugin asks the shell for a native reminder; Web clients without the Desktop bridge ask for none. A completion is reported once the reading record's completed turn passes the last turn reported and the status table shows the Session stopped, whichever arrives last, as failed when that turn ended with an execution error. Completions are reported only for top-level Sessions in the Host list. A pending interaction that appears on a Session already in the status table, subagent Sessions included, is reported as needing input. The first reading baseline produces no reminder. The request carries the Session's display title, which the notification shows, also on a lock screen; a subagent Session the catalog has not listed is titled by its id. The shell validates the request and decides whether the window needs a notification.
+The Client plugin reports Session transitions as reminders: in Desktop it asks the shell for a native notification, and in a browser it shows a browser notification after the person turns notifications on. A completion is reported once the reading record's completed turn passes the last turn reported and the status table shows the Session stopped, whichever arrives last, as failed when that turn ended with an execution error. Completions are reported only for top-level Sessions in the Host list. A pending interaction that appears on a Session already in the status table, subagent Sessions included, is reported as needing input. The first reading baseline produces no reminder. The request carries the Session's display title, which the notification shows, also on a lock screen; a subagent Session the catalog has not listed is titled by its id. In Desktop, the shell validates the request and decides whether the window needs a notification.
+
+In a browser, turn reminders on with **Show browser notifications** under **Settings → General → Notifications**. The browser asks for notification permission only when the person turns the switch on, never on page load; a refused or dismissed prompt leaves the switch off, and a site the browser blocks shows how to allow it again. The page must run on localhost or over HTTPS; on other origins, and in browsers without the Notification API, the row explains why the switch is disabled. The choice is stored per browser in `localStorage`. A notification appears only while the tab is hidden or unfocused, with the Session title cut to 100 characters and a localized body. Each Session keeps one notification: a reminder of another kind replaces it, and one of the same kind is skipped. At most eight stay open; a ninth closes the oldest. Clicking a notification closes every notification, focuses the tab, and opens that Session as clicking its row does; focusing the tab also closes them all.
 
 Use the Session row menu to **Mark as read** or **Mark as unread**. All clients connected to that Host share the result; a failed operation leaves the previous reminder visible and reports failure. A completed, failed, or cancelled turn creates an unread reminder. Existing history starts read when first observed. Opening a Session in a visible, focused main view acknowledges its loaded completion after a rendering frame. Switching the main view to a Session, including restoring it after a page reload, clears its existing manual reminder after the content arrives. Window focus and further activity in the open Session preserve manual unread. Unread reminders do not imply task success and remain independent of running and pending-interaction status.
 
@@ -38,6 +40,7 @@ Components read the status table through the `useSessionStatus` root hook. A Cli
 | `getSnapshot()` / `subscribe(listener)` | Status by Session identity; the snapshot keeps its reference until a status fact changes, and a throwing listener is reported without stopping later listeners |
 | `mark(sessionId, unread)` | Mark a Session read or unread; rejects while reading is not synchronized or when the Host rejects the mark |
 | `readingReady` | Whether the current Host reading baseline has arrived |
+| `attention.subscribe(listener)` | Receive the Session id of each Desktop or browser notification the person clicks in this window; returns unsubscribe. [ui-workspace](../ui-workspace/README.md) opens that Session |
 
 Each `SessionStatus` has four fields:
 
@@ -66,6 +69,8 @@ Only the ordered subscription updates Client records; mutation replies report su
 
 The Client plugin combines Session list baselines, `api-session/status` events, ui-session's pending interactions, and reading records into the status table, provided as `uiSession:sessionStatus` beneath `ctx.uiSession`. It also acknowledges the Session retained by the main view. It waits for a visible, focused window, an open Session, a rendering frame, and a loaded body that reaches the completed turn. Window focus only advances the natural read position. When the main view switches to a different Session, the plugin checks that Session's manual unread mark once the reading baseline is ready and clears an existing mark with the next acknowledgement; a replaced binding for the same Session is not a switch, and later acknowledgements keep manual marks.
 
+Reminders split deciding when from deciding how. One observer compares the status table and reading records and sends each transition to a relay that lives as long as the plugin. In Desktop, the relay forwards to the protocol-1 preload bridge; otherwise it forwards to a browser sink over the Notification API, which owns the permission, focus checks, and live notifications. Clicks from either sink reach `attention` subscribers through the same relay.
+
 </details>
 
 -----
@@ -75,6 +80,7 @@ The Client plugin combines Session list baselines, `api-session/status` events, 
 
 - [Session UI adapter](../ui-session/README.md) — the parent `ctx.uiSession` service and pending-interaction registration.
 - [Workspace browser](../ui-workspace/README.md) — row menu and reminders.
+- [General settings](../ui-settings-general/README.md) — the Notifications group that holds the browser notification switch.
 
 -----
 
@@ -99,7 +105,11 @@ Reading state has these operational limits:
 - **Web profiles only** — the row lives in the Web bundle, so profiles without it run no reading service.
 - **Metadata and transport failures** — a failed metadata lookup leaves reading state unchanged. A terminal stream or protocol failure disables reading commands until the page reloads; ordinary carrier loss reconnects automatically.
 - **Unloaded and archived Sessions** — records for Sessions unloaded from memory remain until the service stops; reclaiming them requires a Session deletion lifecycle. Archived rows hide their unread styling and status, read as read, and offer no reading mark in the row menu or shortcut.
-- **Cancelled turns in Desktop reminders** — reading records carry only whether a turn ended with an execution error, so Desktop reports a cancelled turn as completed. Telling them apart requires the Host to publish the turn end reason in its reading records.
+- **Cancelled turns in reminders** — reading records carry only whether a turn ended with an execution error, so Desktop and browser notifications report a cancelled turn as completed. Telling them apart requires the Host to publish the turn end reason in its reading records.
+- **Browser notifications need an open tab** — the page presents them without a Service Worker or Web Push, so a closed tab or browser shows none. Mobile browsers, whose Notification constructor throws, show none either.
+- **Several open tabs** — each tab with reminders on presents the same transition. Every tab uses the Session id as the notification tag, so the browser replaces the earlier notification for that Session with the later one.
+- **Desktop and a browser tab together** — the Desktop window and a browser tab with reminders on, connected to the same Host, each report the same transition, so the person sees one native and one browser notification for it.
+- **Permission changes made elsewhere** — the settings row re-reads the site permission when the window gains focus, not while it keeps focus, so a change made in browser site settings appears after the person returns to the tab.
 - **Main-view visibility** — main-view retention does not distinguish every settings or auxiliary panel, so acknowledgement can run, and the status table hides the open Session's unacknowledged completion, while such a panel covers the Conversation; that refinement belongs to the notification work.
 - **No message counts or read receipts for other people** — the state belongs to the Host's owner and records Session-level reminders. LiveShare viewers cannot read or change it.
 

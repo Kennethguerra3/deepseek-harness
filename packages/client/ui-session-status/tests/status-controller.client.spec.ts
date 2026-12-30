@@ -8,6 +8,7 @@ import type { SessionFollowFrame } from '@deepseek-ai/dsh-api-session-controller
 import type { SessionPendingInteractionBase } from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '../src/client/index.ts'
 
+// Each test may be the first to boot the closure, whose cold import includes the React settings row and its primitives.
 const it = createClientTest({ roster: webApp.closure(['@deepseek-ai/dsh-client-ui-session-status']) })
 const parentId = 'status-parent' as SessionId
 const childId = 'status-child' as SessionId
@@ -43,7 +44,7 @@ it('reports a failed completion as an error reminder until it is read', async ({
   mock.streams.push('sessionStatus/follow', { type: 'changed', state: record(3, 3, true) })
   await mock.streams.drained('sessionStatus/follow')
   await vi.waitFor(() => { expect(status()).toMatchObject({ completionUnread: false, completionFailed: false }) })
-})
+}, 60_000)
 
 it('preserves unlisted child status through metadata updates and main view acknowledgement', async ({ mock, start }) => {
   mock.remote.session.list.mockResolvedValue(ok({ items: [{
@@ -107,7 +108,7 @@ it('preserves unlisted child status through metadata updates and main view ackno
   reference.release()
   await client.flush()
   expect(status.getSnapshot().get(childId)?.completionUnread).toBe(false)
-})
+}, 60_000)
 
 it('reports the effective ui-session pending interaction as the same request object', async ({ start }) => {
   const client = await start()
@@ -118,7 +119,7 @@ it('reports the effective ui-session pending interaction as the same request obj
   expect(status.getSnapshot().get(parentId)?.pendingInteraction).toBe(request)
   remove()
   expect(status.getSnapshot().get(parentId)?.pendingInteraction).toBeUndefined()
-})
+}, 60_000)
 
 it('applies ordered whole-record reading changes after the baseline', async ({ mock, start }) => {
   const record = (completedTurn: number, readTurn: number) => ({
@@ -134,7 +135,7 @@ it('applies ordered whole-record reading changes after the baseline', async ({ m
   mock.streams.push('sessionStatus/follow', { type: 'changed', state: record(2, 2) })
   await mock.streams.drained('sessionStatus/follow')
   await vi.waitFor(() => { expect(status.getSnapshot().get(parentId)?.completionUnread).toBe(false) })
-})
+}, 60_000)
 
 it('retains reminders after a stream ends, replaces the reconnect baseline, and reports terminal failure', async ({ mock, start }) => {
   const report = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -158,4 +159,4 @@ it('retains reminders after a stream ends, replaces the reconnect baseline, and 
   expect(generation).toBe(2)
   await expect(status.mark(parentId, false)).rejects.toThrow('Reload the page')
   expect(report).toHaveBeenCalledWith(expect.stringContaining('Reminders could not be synchronized'), expect.any(Error))
-})
+}, 60_000)

@@ -44,7 +44,7 @@ function bench() {
     getSnapshot: () => model().getSnapshot(),
   }
   const create = (scope: Context = ctx, catalog: Pick<ISessions, 'list' | 'binding'> = sessions) => {
-    latest = new UiSessionStatus(scope, catalog, pending)
+    latest = new UiSessionStatus(scope, catalog, pending, { subscribe: () => () => {} })
     latest.reading.replace([])
     return latest
   }
@@ -282,7 +282,8 @@ describe('session-status apply', () => {
   it('provides the status service under ctx.uiSession and publishes it as the root useSessionStatus source', () => {
     const b = bench()
     const provideRoot = vi.fn()
-    b.ctx.provide('slots', { provideRoot } as never)
+    b.ctx.provide('slots', { provideRoot, inject: () => () => {} } as never)
+    b.ctx.provide('locale', { register: () => () => {}, bind: () => (key: string) => key } as never)
     b.ctx.provide('uiSession', { pendingInteractions: b.pending } as never)
     b.ctx.provide('sessions', { list: b.list, binding: () => undefined } as never)
     b.ctx.provide('remoteAccess', { whenAccess: () => () => {} } as never)

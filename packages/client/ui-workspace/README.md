@@ -90,7 +90,7 @@ The keyboard reference exposes New Session, Search sessions, Add workspace, Rena
 
 Toggle read/unread uses Command+Shift+U on macOS and Control+Shift+U on Windows in both Desktop and Web. Linux leaves it unbound for customization. It targets the nonblank main Conversation, requires synchronized reading state and permission, and does not run behind another main panel or a modal. Menu actions target their own row. Successful and stale reading changes remain silent; only a failed write raises a toast.
 
-In Desktop, clicking a Session notification opens that Session as clicking its row does. A Session archived since the notification appeared shows the archived-session notice instead, and a Session that no longer exists shows a notice that it cannot be opened.
+Clicking a Desktop or browser Session notification opens that Session as clicking its row does. A Session archived since the notification appeared shows the archived-session notice instead, and a Session that no longer exists shows a notice that it cannot be opened.
 
 ### Pending interactions
 
