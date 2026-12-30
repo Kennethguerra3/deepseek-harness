@@ -652,6 +652,9 @@ describe('assistant timeline and usage', () => {
     expect(state.messageTime).toBe(1_500)
     expect(state.usage).toEqual(usage)
     expect(state.interrupted).toBe(true)
+    expect(state.route).toEqual({ provider: 'deepseek', model: 'deepseek-chat' })
+    expect(stepMetrics(state).route).toEqual({ provider: 'deepseek', model: 'deepseek-chat' })
+    expect(newState(2, 1).route).toBeNull()
     const repeated = defined(foldEvent(state, event('assistant/message', {
       turn: 2,
       step: 1,

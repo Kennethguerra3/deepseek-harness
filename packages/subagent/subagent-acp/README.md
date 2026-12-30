@@ -64,6 +64,8 @@ A DeepSeek Harness child uses the product launcher and an explicit absolute `DSH
 
 A successful run returns the child's final streamed assistant text as the result output. The child's session, model, and tools come from the child process itself — the parent supplies only the task and the working directory. The stop reason maps `end_turn` to `completed`, `max_tokens` to `max-tokens`, `refusal` to `refusal`, `cancelled` to `aborted`, and every other value to `error`. A failed published run preserves partial assistant text in `output` and returns safe structured detail separately in `diagnostic`.
 
+When the `session/prompt` response carries ACP's `usage` field, still marked unstable in the protocol, its `inputTokens` and `outputTokens` become the result's `usage` if they are non-negative integers. The agent reports them for the whole child session, which holds this one prompt; thought and cache counts are not copied, and whether `inputTokens` includes cached tokens depends on the agent. A run whose prompt response omits the field, or never arrives, returns no `usage`.
+
 <a id="failure-and-recovery"></a>
 ### Failure and recovery
 
@@ -73,6 +75,8 @@ A spawn, initialization, or new-session failure rejects before publication, ordi
 ### Start a guarded run
 
 Another provider package can start its own CLI with the same client through the `@deepseek-ai/dsh-subagent-acp/run` entry. `startAcpRun(request, spec)` takes the command, directory, environment, and termination graces; `product` names the CLI in failures, and `signInCommand` is the command a failed sign-in tells the user to run. An optional `guard` checks what the child reports: `allowedToolKinds`, the session options it must report in `requiredConfig`, and the bounds `maxMessageBytes` and `maxOutputLength`. A tool call counts as run from the first report that says so, whatever later updates leave out. The first report outside the guard, or a session update that cannot be read, fails the run and terminates the child. A report read after the child answered still terminates the child; the run has already settled, so only `onError` receives the failure. A guarded run leaves out text the child sends before the task and output that is no protocol message, drops the child's stderr, and gives `onError` an Error whose message holds only the safe facts. The guard detects and does not prevent: a child that acts without reporting it is not stopped. [ACP agent CLIs](../subagent-acp-agents/README.md) is the consumer. The `@deepseek-ai/dsh-subagent-acp` plugin sets no guard.
+
+`streamAcpRun(request, spec)` starts the same run and also returns the answer text as an async iterable while the child writes it. The iterable ends when the run settles; a guarded run stops it at the report that broke the guard. `acpFailureFacts(error)` reads the safe facts of a failure that `onError` or a rejected start gives, such as the stage and the category. [Agent CLI model routes](../../llm/llm-agent-cli/README.md) is the consumer.
 
 ### Safe diagnostics
 
@@ -145,7 +149,7 @@ Independent of the parent request cache. Each ACP child can reuse only prefixes 
 
 #### What the model sees
 
-Through `dsh-tool-subagent`, the parent model first receives the child's name, then a completion notice containing final or partial assistant text, the stop reason, and safe diagnostic. The parent Session independently retains the external task identity and complete terminal result. Intermediate messages and tool traffic do not enter the parent Session.
+Through `dsh-tool-subagent`, the parent model first receives the child's name, then a completion notice containing final or partial assistant text, the stop reason, and safe diagnostic. The parent Session independently retains the external task identity and complete terminal result. Intermediate messages and tool traffic do not enter the parent Session; reported token counts reach the parent's log as notice metadata the model does not see.
 
 #### Token effect
 

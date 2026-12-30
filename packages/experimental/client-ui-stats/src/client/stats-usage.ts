@@ -11,6 +11,17 @@ export function isNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
 }
 
+/**
+ * Add a reported count to a total that stays null until some request reports one, so a missing count is never zero.
+ * @param total - the sum so far, null while nothing was reported.
+ * @param count - one request's count, null or non-finite when it was not reported.
+ * @returns the new sum, or the old one when the count was not reported.
+ */
+export function addCount(total: number | null, count: number | null): number | null {
+  if (!isNumber(count)) return total
+  return (total ?? 0) + count
+}
+
 /** Whether one usage object reported any token bucket. */
 function reported(usage: StatsUsage | null): usage is StatsUsage {
   return usage !== null

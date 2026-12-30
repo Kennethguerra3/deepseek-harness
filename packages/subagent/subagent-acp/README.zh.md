@@ -64,6 +64,8 @@ DeepSeek Harness 子进程使用产品启动器和一个显式的绝对路径 `D
 
 成功的运行会把子 agent 最终的流式 assistant 文本作为结果输出返回。子 agent 的会话、模型与工具来自子进程自身——父级只提供任务与工作目录。停止原因把 `end_turn` 映射为 `completed`、`max_tokens` 映射为 `max-tokens`、`refusal` 映射为 `refusal`、`cancelled` 映射为 `aborted`，其余值映射为 `error`。已发布运行失败时，部分 assistant 文本保留在 `output`，安全的结构化详情则单独放在 `diagnostic`。
 
+当 `session/prompt` 响应带有 ACP 的 `usage` 字段（协议中仍标为不稳定）时，其 `inputTokens` 和 `outputTokens` 为非负整数即成为结果的 `usage`。agent 报告的是整个子会话的计数，而该会话只包含这一次提示；思考与缓存计数不会复制，`inputTokens` 是否包含缓存词数由 agent 决定。提示响应缺少该字段或始终没有到达的运行不返回 `usage`。
+
 <a id="failure-and-recovery"></a>
 ### 失败与恢复
 
@@ -73,6 +75,8 @@ spawn、初始化或新建会话失败会在发布前拒绝，通常先证明 ma
 ### 启动受防护的运行
 
 其他提供方包可以通过 `@deepseek-ai/dsh-subagent-acp/run` 入口，用同一客户端启动自己的 CLI。`startAcpRun(request, spec)` 接收命令、目录、环境和终止宽限；`product` 是失败中使用的 CLI 名称，`signInCommand` 是登录缺失时提示用户运行的命令。可选的 `guard` 检查子进程报告的内容：`allowedToolKinds`、`requiredConfig` 中它必须报告的会话选项，以及上限 `maxMessageBytes` 和 `maxOutputLength`。只要有一次报告表明工具调用已运行，它就始终算作已运行，无论之后的更新省略了什么。第一个超出防护的报告，或无法读取的会话更新，会使运行失败并终止子进程。在子进程作答之后才读到的报告仍会终止子进程；此时运行已经结束，因此只有 `onError` 收到该失败。受防护的运行会略去子进程在任务之前发送的文本以及不是协议消息的输出，丢弃子进程的 stderr，并向 `onError` 传递一个消息只含安全事实的 Error。防护只能发现，不能阻止：子进程不报告的行为不会被拦下。[ACP 智能体 CLI](../subagent-acp-agents/README.zh.md) 使用它。`@deepseek-ai/dsh-subagent-acp` 插件不设置防护。
+
+`streamAcpRun(request, spec)` 启动同样的运行，并在子进程写出答案时把答案文本作为异步可迭代对象返回。运行结束时该可迭代对象随之结束；受防护的运行会在违反防护的那次报告处停止它。`acpFailureFacts(error)` 读取 `onError` 或被拒绝的启动所给出的失败中的安全事实，例如阶段和类别。[智能体 CLI 模型路由](../../llm/llm-agent-cli/README.zh.md) 使用它。
 
 ### 安全诊断
 
@@ -145,7 +149,7 @@ spawn、初始化或新建会话失败会在发布前拒绝，通常先证明 ma
 
 #### 模型看到什么
 
-通过 `dsh-tool-subagent`，父模型先收到子任务名称，随后收到含最终或部分 assistant 文本、停止原因与安全诊断的完成通知。父会话独立保存外部任务身份和完整终态结果。中间消息与工具通信不进入父会话。
+通过 `dsh-tool-subagent`，父模型先收到子任务名称，随后收到含最终或部分 assistant 文本、停止原因与安全诊断的完成通知。父会话独立保存外部任务身份和完整终态结果。中间消息与工具通信不进入父会话；报告的词数作为模型看不到的通知元数据进入父级日志。
 
 #### Token 影响
 

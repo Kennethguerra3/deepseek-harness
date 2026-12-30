@@ -112,6 +112,12 @@ This section explains how the provider drives a real Codex app-server and where 
 
 A start accepts only a non-empty sequence of text blocks and uses the child cwd selected by the subagent service. It spawns the fixed command through the subprocess seam, performs the `initialize` → `initialized` handshake, maps the Profile-selected mode and optional model into official `thread/start` fields beside `{ cwd, ephemeral: true }`, and publishes the run only after Codex returns a valid ephemeral thread. The published result starts exactly one turn, accepts only notifications for that run's thread and turn, and waits for the authoritative `turn/completed` terminal. The latest `agentMessage` with `phase: "final_answer"` wins; without one, the latest `phase: "partial_answer"` message (stable answer text that later assistant output or tool calls may follow) is selected; when Codex emits neither explicit answer phase, the latest message with `phase: null` is the compatibility fallback. `commentary` messages are never selected, and any other phase fails the run. A successful turn with no nonblank answer settles as an error. Failed turns use the coarse categories `limit`, `access-policy`, `service`, `transport`, `product-error`, `invalid-result`, or `unknown`; an early app-server exit uses `process`, and applicable connection and stream failures retain a numeric `httpStatusCode`.
 
+Token counts come only from `thread/tokenUsage/updated` notifications for the run's own thread. Each of `tokenUsage.total.inputTokens` and `outputTokens` is kept on its own: the latest value that is a non-negative integer becomes that count in the result's `usage`, and a notification that reports a count as anything else keeps that count's previous value. Codex counts cached prompt tokens inside `inputTokens`, and `reasoningOutputTokens` is not copied separately. A cancelled or failed run keeps the last counts received, and a run that receives no such notification returns no `usage`.
+
+### Model route entry
+
+The `./run` entry exposes the run start to [`@deepseek-ai/dsh-llm-codex`](../../llm/llm-codex/README.md), a model route over the same package-local app-server. That route selects the wire mode `read-only`, which no Profile can select. In this mode `thread/start` asks for `approvalPolicy: "never"` and `sandbox: "read-only"`, and the turn starts only after the response reports both, with a `readOnly` sandbox without network access. Every approval request is refused and ends the run, and an item that does more than read, such as a file change, an MCP or dynamic tool call, a subagent, a web search, or an image generation, ends the run when Codex reports it. Such a failure carries the category `read-only`. An optional observer receives the text of every agent message except commentary as Codex streams it.
+
 </details>
 
 -----
@@ -150,7 +156,7 @@ Independent of the parent request cache. Reuse depends only on Codex's own provi
 
 #### What the model sees
 
-Through `dsh-tool-subagent`, the parent model first receives the child's name, then the selected Codex answer (final, partial, or unphased, in that order of precedence) or a failure notice with its stop reason and safe diagnostic. Diagnostics contain only fixed stage, category, and observed protocol or process facts, after the [sign-in text](../agent-accounts/README.md#model-experience) when a new status check finds the CLI signed out. Product reasoning, intermediate messages, tool activity, stderr, usage, product identifiers, commands, paths, and raw protocol payloads are not copied into the parent Session.
+Through `dsh-tool-subagent`, the parent model first receives the child's name, then the selected Codex answer (final, partial, or unphased, in that order of precedence) or a failure notice with its stop reason and safe diagnostic. Diagnostics contain only fixed stage, category, and observed protocol or process facts, after the [sign-in text](../agent-accounts/README.md#model-experience) when a new status check finds the CLI signed out. Product reasoning, intermediate messages, tool activity, stderr, product identifiers, commands, paths, and raw protocol payloads are not copied into the parent Session; the reported token counts reach the parent's log as notice metadata the model does not see.
 
 #### Token effect
 
@@ -173,7 +179,7 @@ These limits define when this provider is a poor fit or needs special operationa
 - **The native platform payload is required at delegation time** — installs that omit optional dependencies, unsupported platforms, and missing or damaged payloads fail at the first run; there is no host-CLI fallback.
 - **Compatibility is pinned by development evidence** — upgrading from the verified 0.153.4 protocol baseline requires regenerating upstream schema evidence and rerunning handshake, answer-selection, approval, cancellation, keyless real-product, and credentialed DeepSeek nonce tests.
 - **No human approval path** — known unattended approval requests are denied and unknown server requests fail closed; the three Profile modes never create a DSH interaction channel or per-call allow policy.
-- **Assistant payload is the selected answer text only** — failed runs can also expose a separate safe diagnostic; reasoning, intermediate messages, tool traffic, usage, stderr, and workspace diffs remain outside the parent Session. Task identity and terminal results are retained in the parent log.
+- **Assistant payload is the selected answer text only** — failed runs can also expose a separate safe diagnostic; reasoning, intermediate messages, tool traffic, stderr, and workspace diffs remain outside the parent Session, and reported token counts are kept only as notice metadata. Task identity and terminal results are retained in the parent log.
 - **No optional shared capabilities** — `agentPreset`, `agentOptions`, output schemas, and harness depth enforcement are rejected by the shared service for this provider.
 - **No wall-clock timeout or side-effect rollback** — the caller cancels long work, and files or external systems changed before cancellation are not restored.
 

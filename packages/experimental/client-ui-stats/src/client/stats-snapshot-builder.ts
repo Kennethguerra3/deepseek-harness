@@ -4,14 +4,14 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {
   ConversationViewBuilder, ConversationViewDefinition,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { buildTurns } from './stats-aggregate.ts'
+import { buildAgentUsage, buildTurns } from './stats-aggregate.ts'
 import type { StatsSnapshot, StatsViewNode } from './stats-contract.ts'
 import { TARGET } from './stats-definition.ts'
 
 const EMPTY_LIST: readonly never[] = []
 
 /** Stable snapshot used before a Session assembled any performance node. */
-export const EMPTY_STATS_SNAPSHOT: StatsSnapshot = { turns: EMPTY_LIST, stepCount: 0 }
+export const EMPTY_STATS_SNAPSHOT: StatsSnapshot = { turns: EMPTY_LIST, stepCount: 0, agents: EMPTY_LIST }
 
 /** Incremental builder over the target's materialized nodes. */
 class StatsSnapshotBuilder implements ConversationViewBuilder<StatsViewNode, StatsSnapshot> {
@@ -42,6 +42,7 @@ class StatsSnapshotBuilder implements ConversationViewBuilder<StatsViewNode, Sta
     this.current = {
       turns,
       stepCount: turns.reduce((sum, turn) => sum + turn.steps.length, 0),
+      agents: buildAgentUsage(turns, this.nodes.values()),
     }
     return this.current
   }

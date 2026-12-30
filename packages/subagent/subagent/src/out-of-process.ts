@@ -14,7 +14,8 @@ import { accessSync, constants, statSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import { SubagentError } from './error.ts'
-import type { SubagentCapabilities, SubagentResult, SubagentRun, SubagentStopReason } from './types.ts'
+import type { SubagentCapabilities, SubagentResult, SubagentRun, SubagentStopReason, SubagentUsage } from './types.ts'
+import { settledUsage } from './usage.ts'
 
 /** Maximum UTF-8 size of {@link SubagentResult.diagnostic}. */
 const MAX_SUBAGENT_DIAGNOSTIC_BYTES = 4_096
@@ -46,6 +47,19 @@ function normalizeSubagentDiagnostic(result: SubagentResult): SubagentResult {
   return result.diagnostic === undefined
     ? result
     : { ...result, diagnostic: limitSubagentDiagnostic(result.diagnostic) }
+}
+
+/** The result fields that carry the usable counts of a reported usage, if any. */
+function usageField(usage: SubagentUsage | undefined): Pick<SubagentResult, 'usage'> {
+  const kept = settledUsage(usage)
+  return kept === undefined ? {} : { usage: kept }
+}
+
+/** Keep only the usable counts of a provider-returned usage, and drop the field when none is. */
+function normalizeSubagentUsage(result: SubagentResult): SubagentResult {
+  if (result.usage === undefined) return result
+  const { usage, ...rest } = result
+  return { ...rest, ...usageField(usage) }
 }
 
 /**
@@ -126,6 +140,8 @@ export interface RunResultSettlement {
   collectOutput: () => readonly ContentBlock[]
   /** Snapshot safe provider-authored detail when a failure wins settlement. */
   collectDiagnostic?: (() => string | undefined) | undefined
+  /** Snapshot the token counts the child reported so far, when cancellation or failure wins settlement. */
+  collectUsage?: (() => SubagentUsage | undefined) | undefined
   /** Whether local cancellation settled before the attempt's outcome is observed. */
   cancelled: () => boolean
   /** Diagnostic sink for a failure flattened to a stop reason; a throw from it is contained. */
@@ -141,20 +157,25 @@ export interface RunResultSettlement {
  * rejects after publication. A normally completed or rejected attempt resolves
  * as `aborted` when cancellation already settled locally; another rejection is
  * flattened to `stopReason: 'error'` through the contained diagnostic sink.
- * Provider-returned diagnostics use the same byte limit. The abort listener is
- * removed on every path.
- * @param parts - the attempt, output snapshot, cancellation state, sink, and signal wiring.
+ * Provider-returned diagnostics use the same byte limit. An `aborted` or
+ * flattened result carries the usage snapshot, when one is collected. Settlement
+ * validates usage for every provider: a returned or collected count that is not
+ * a non-negative safe integer is dropped, and so is a usage left with none, so a
+ * provider copies only the numbers its child's protocol gave. The abort listener
+ * is removed on every path.
+ * @param parts - the attempt, output and usage snapshots, cancellation state, sink, and signal wiring.
  * @returns the terminal result (never a rejection).
  */
 export async function settleRunResult(parts: RunResultSettlement): Promise<SubagentResult> {
+  const aborted = (reported?: SubagentUsage): SubagentResult => ({
+    output: parts.collectOutput(), stopReason: 'aborted', ...usageField(settledUsage(reported) ?? parts.collectUsage?.()),
+  })
   try {
     const result = await parts.attempt()
-    return parts.cancelled()
-      ? { output: parts.collectOutput(), stopReason: 'aborted' }
-      : normalizeSubagentDiagnostic(result)
+    return parts.cancelled() ? aborted(result.usage) : normalizeSubagentUsage(normalizeSubagentDiagnostic(result))
   } catch (error: unknown) {
     // Cover a rejection already queued when cancellation arrives.
-    if (parts.cancelled()) return { output: parts.collectOutput(), stopReason: 'aborted' }
+    if (parts.cancelled()) return aborted()
     // Flatten post-publication transport failures while preserving diagnostics.
     try {
       parts.onError?.(toError(error), 'error')
@@ -169,6 +190,7 @@ export async function settleRunResult(parts: RunResultSettlement): Promise<Subag
       output: parts.collectOutput(),
       ...diagnostic === undefined ? {} : { diagnostic },
       stopReason: 'error',
+      ...usageField(parts.collectUsage?.()),
     }
   } finally {
     parts.signal.removeEventListener('abort', parts.onAbort)

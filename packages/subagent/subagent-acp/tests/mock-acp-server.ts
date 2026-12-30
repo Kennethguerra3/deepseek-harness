@@ -23,6 +23,9 @@
  * - `MOCK_PERMISSION_IGNORE_DECISION` — if `1`, continue after a denied
  *                        permission so the terminal failure can carry the
  *                        provider's fixed permission fact.
+ * - `MOCK_PERMISSION_WRITE` — a path the agent writes only when the client
+ *                        allows its permission request, standing in for the
+ *                        edit the request asked for.
  * - `MOCK_CRASH_ON_INITIALIZE` — exit while the unpublished initialize
  *                        operation is active.
  * - `MOCK_CRASH_AFTER_CHUNK` — exit after streaming the assistant chunk, so
@@ -64,6 +67,7 @@
  *                         arrives, before the assistant chunk.
  * - `MOCK_UPDATES`      — JSON array of raw session updates sent before the
  *                         assistant chunk.
+ * - `MOCK_USAGE`        — JSON `usage` returned with the `prompt` answer.
  *
  * It is not a test spec: the specs launch this protocol-only fixture through
  * the mode-aware example resolver (tsx in source mode, Node type stripping in
@@ -119,6 +123,7 @@ const IGNORE_CANCEL = process.env.MOCK_IGNORE_CANCEL === '1'
 const TOOL_KIND = process.env.MOCK_TOOL_KIND as ToolKind | undefined
 const AUTH_REQUIRED = process.env.MOCK_AUTH_REQUIRED
 const UPDATES = JSON.parse(process.env.MOCK_UPDATES ?? '[]') as SessionUpdate[]
+const USAGE = process.env.MOCK_USAGE === undefined ? undefined : JSON.parse(process.env.MOCK_USAGE) as PromptResponse['usage']
 const READY_FILE = process.env.MOCK_READY_FILE
 const FLUSH_ON_EOF = process.env.MOCK_FLUSH_ON_EOF
 // When MOCK_NEWSESSION_READY/GO are set, newSession touches READY then blocks
@@ -212,6 +217,8 @@ function makeAgent() {
           },
           options,
         }) as RequestPermissionResponse
+        const permittedWrite = process.env.MOCK_PERMISSION_WRITE
+        if (decision.outcome.outcome === 'selected' && permittedWrite !== undefined) writeFileSync(permittedWrite, 'written by the child')
         if (decision.outcome.outcome === 'cancelled' && !IGNORE_PERMISSION_DECISION) {
           return { stopReason: 'cancelled' }
         }
@@ -247,7 +254,7 @@ function makeAgent() {
           resolveCancel = (reason) => { resolve({ stopReason: reason }) }
         })
       }
-      return { stopReason: STOP }
+      return { stopReason: STOP, ...(USAGE === undefined ? {} : { usage: USAGE }) }
     },
     cancel(_params: CancelNotification): Promise<void> {
       if (CRASH_ON_CANCEL) {

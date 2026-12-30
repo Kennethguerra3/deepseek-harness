@@ -8,7 +8,8 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import { boundContextSummary, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session'
-import type { SubagentResult } from './types.ts'
+import type { SubagentResult, SubagentUsage } from './types.ts'
+import { settledUsage } from './usage.ts'
 
 /** Durable attribution for one model-authored message between Agents. */
 export interface AgentMessageSource {
@@ -34,6 +35,11 @@ export interface SubagentSettledMessageSource {
   readonly summary: string
   /** Exact execution stop reason; absent on historical notices. Writers always include it. */
   readonly stopReason?: SubagentResult['stopReason']
+  /**
+   * Token counts the child's process reported for the run, copied from {@link SubagentResult.usage}; absent when it
+   * reported none and on historical notices. Not model-visible.
+   */
+  readonly usage?: SubagentUsage
   /** Session id of the child that settled. */
   readonly senderSessionId: SessionId
 }
@@ -152,6 +158,8 @@ export function createSettlementMessage(
   const closingText = terminal.output.flatMap(block =>
     block.type === 'text' && block.text.length > 0 ? [block] : [],
   )
+  // Only usable counts reach the durable log, whichever path produced the terminal state.
+  const usage = settledUsage(terminal.usage)
   return createUserMessage({
     content: [
       { type: 'text' as const, text: summary },
@@ -168,6 +176,7 @@ export function createSettlementMessage(
       form: 'notice' as const,
       summary: boundContextSummary(summary),
       stopReason: terminal.stopReason,
+      ...usage === undefined ? {} : { usage },
       senderSessionId: childId,
     },
   })

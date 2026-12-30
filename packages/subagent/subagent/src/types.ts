@@ -223,6 +223,18 @@ export interface SubagentStopReasonMap {
 export type SubagentStopReason = SubagentStopReasonMap[keyof SubagentStopReasonMap]
 
 /**
+ * Token counts that an out-of-process child reported for one run, copied as its own protocol states them. A count is
+ * present only when the child reported it; a provider never fills a missing count with zero. The child's protocol
+ * decides whether `inputTokens` includes cached prompt tokens, so counts from different products are not comparable.
+ */
+export interface SubagentUsage {
+  /** Prompt tokens the child reported for the run. */
+  readonly inputTokens?: number
+  /** Output tokens the child reported for the run. */
+  readonly outputTokens?: number
+}
+
+/**
  * The terminal outcome of a subagent run, resolved by {@link SubagentRun.result}.
  */
 export interface SubagentResult {
@@ -243,6 +255,11 @@ export interface SubagentResult {
   readonly diagnostic?: string
   /** Why the run ended. A non-`completed` reason means `output` may be partial. */
   readonly stopReason: SubagentStopReason
+  /**
+   * Token counts the child's process reported for the run, at least one of them; absent when it reported none.
+   * Out-of-process providers fill it; an in-process child records its own usage in its own Session.
+   */
+  readonly usage?: SubagentUsage
 }
 
 /**

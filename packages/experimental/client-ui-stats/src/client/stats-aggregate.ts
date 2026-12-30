@@ -2,12 +2,12 @@
 
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
 import type {
-  StatsCall, StatsCompactionMetrics, StatsContribution, StatsEventMetrics, StatsStepMetrics, StatsToolCount,
-  StatsTurnMetrics,
+  StatsAgentUsage, StatsCall, StatsCompactionMetrics, StatsContribution, StatsEventMetrics, StatsStepMetrics,
+  StatsToolCount, StatsTurnMetrics,
   StatsViewNode,
 } from './stats-contract.ts'
 import { CALL_LIMIT, isCodeMode, toolSpanUnion } from './stats-fold.ts'
-import { isNumber } from './stats-usage.ts'
+import { addCount, isNumber } from './stats-usage.ts'
 
 /** One Code-Mode root call's inner contribution, before merging into its step. */
 type InnerContribution = Extract<StatsContribution, { kind: 'inner' }>
@@ -289,6 +289,7 @@ export function buildTurns(nodes: Iterable<StatsViewNode>): StatsTurnMetrics[] {
       else list.push(data)
       continue
     }
+    if (data.kind === 'subagent') continue
     const metrics = data.metrics
     if (!isNumber(metrics.turn)) continue
     const bucket = grouped.get(metrics.turn)
@@ -348,6 +349,83 @@ export function buildTurns(nodes: Iterable<StatsViewNode>): StatsTurnMetrics[] {
     })
   })
   return turns
+}
+
+/** One route row while its requests are counted. */
+interface RouteTally {
+  readonly provider: string
+  readonly model: string
+  requests: number
+  inputReported: number
+  outputReported: number
+  inputTokens: number | null
+  outputTokens: number | null
+}
+
+/**
+ * Group the window's model requests by provider and model, and list the subagents whose runs settled in it.
+ * @param turns - turn rows of the window, whose steps and compactions name the route of each settled request.
+ * @param nodes - every node the target builder holds, for the subagent contributions.
+ * @returns route rows in first-request order, then subagent rows in the order their first fact was logged. A row
+ * whose requests reported no count keeps it null; it is never zero. Subagent rows keep what the window knows of the
+ * child's name and mode; the view resolves both with the Session's catalog and drops children run in process.
+ */
+export function buildAgentUsage(turns: readonly StatsTurnMetrics[], nodes: Iterable<StatsViewNode>): StatsAgentUsage[] {
+  const routes = new Map<string, RouteTally>()
+  const tally = (provider: string, model: string, input: number | null, output: number | null): void => {
+    const key = JSON.stringify([provider, model])
+    let row = routes.get(key)
+    if (row === undefined) {
+      row = { provider, model, requests: 0, inputReported: 0, outputReported: 0, inputTokens: null, outputTokens: null }
+      routes.set(key, row)
+    }
+    row.requests += 1
+    if (isNumber(input)) row.inputReported += 1
+    if (isNumber(output)) row.outputReported += 1
+    row.inputTokens = addCount(row.inputTokens, input)
+    row.outputTokens = addCount(row.outputTokens, output)
+  }
+  for (const turn of turns) {
+    for (const step of turn.steps) {
+      const route = step.route ?? null
+      if (route !== null) tally(route.provider, route.model, step.context, step.output)
+    }
+    // A compaction names its route once its summary request settled.
+    for (const compaction of turn.compactions) {
+      if (compaction.provider !== null && compaction.model !== null) {
+        tally(compaction.provider, compaction.model, compaction.context, compaction.output)
+      }
+    }
+  }
+  const agents: StatsAgentUsage[] = [...routes].map(([key, row]) => ({
+    key: `route:${key}`,
+    kind: 'route',
+    provider: row.provider,
+    model: row.model,
+    requests: row.requests,
+    inputReported: row.inputReported,
+    outputReported: row.outputReported,
+    inputTokens: row.inputTokens,
+    outputTokens: row.outputTokens,
+  }))
+  const children = [...nodes]
+    .flatMap(node => (node.data.kind === 'subagent' ? [{ seq: node.anchorSeq, runs: node.data.runs }] : []))
+    .sort((left, right) => left.seq - right.seq)
+  for (const { runs } of children) {
+    agents.push({
+      key: `subagent:${runs.childId}`,
+      kind: 'subagent',
+      childId: runs.childId,
+      name: runs.name,
+      external: runs.external,
+      requests: runs.runs,
+      inputReported: runs.inputRuns,
+      outputReported: runs.outputRuns,
+      inputTokens: runs.inputTokens,
+      outputTokens: runs.outputTokens,
+    })
+  }
+  return agents
 }
 
 /** How a turn or window aggregates prompt sizes: final prompt or cumulative processing. */

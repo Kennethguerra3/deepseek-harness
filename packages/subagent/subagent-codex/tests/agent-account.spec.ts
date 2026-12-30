@@ -1,7 +1,7 @@
 /**
- * The Codex CLI's sign-in status: `login status` reduced to the sign-in method it names, and a failed start explained
- * with the sign-in command while the CLI reports no sign-in. A failed turn is explained in `subagent-codex.spec.ts`,
- * which owns the app-server protocol fixture.
+ * The Codex CLI's sign-in status: `login status` through the package-local wrapper, and a failed start explained with
+ * the sign-in command while the CLI reports no sign-in. `agent-accounts/tests/codex.spec.ts` owns the status parser; a
+ * failed turn is explained in `subagent-codex.spec.ts`, which owns the app-server protocol fixture.
  */
 
 import { Context } from '@deepseek-ai/cordis'
@@ -14,9 +14,8 @@ import { ScriptedSubprocess, type ScriptedReply } from '../../agent-accounts/tes
 import { externalTestParent } from '../../subagent/tests/external-activation-helpers.ts'
 import { mountWorkingDirectoryFixture } from '../../subagent/tests/working-directory-fixture.ts'
 import * as codex from '../src/index.ts'
-import {
-  CODEX_HOME_VARIABLE, CODEX_LOGIN_COMMAND, CODEX_STATUS_ARGS, CodexAccount, readCodexStatus, setsCodexHome,
-} from '../src/account.ts'
+import { CODEX_HOME_VARIABLE, CODEX_LOGIN_COMMAND, CODEX_STATUS_ARGS } from '@deepseek-ai/dsh-agent-accounts/codex'
+import { CodexAccount } from '../src/account.ts'
 import { codexAppServerArgv, codexArgv, isCodexRunFailure } from '../src/run.ts'
 
 beforeEach(() => { vi.stubEnv(CODEX_HOME_VARIABLE, undefined) })
@@ -25,27 +24,6 @@ afterEach(() => { vi.unstubAllEnvs() })
 const SIGNED_OUT: ScriptedReply = { stderr: 'Not logged in\n', exitCode: 1 }
 const SIGNED_OUT_MESSAGE = 'Codex is not signed in. Ask the user to sign in with `codex login` in a terminal; '
   + 'do not run it yourself. Subagent runs have `CODEX_HOME` set, so the sign-in must use the same value.'
-
-describe('readCodexStatus', () => {
-  it('names the sign-in method from either stream and never quotes the output', () => {
-    expect(readCodexStatus({ stdout: 'Logged in using ChatGPT\n', stderr: '', exitCode: 0 }))
-      .toEqual({ state: 'signed-in', method: 'subscription' })
-    expect(readCodexStatus({ stdout: '', stderr: 'Logged in using an API key - sk-proj-***ABCDE\n', exitCode: 0 }))
-      .toEqual({ state: 'signed-in', method: 'api-key' })
-    expect(readCodexStatus({ stdout: 'Logged in using a device\n', stderr: '', exitCode: 0 }))
-      .toEqual({ state: 'signed-in' })
-    expect(readCodexStatus({ stdout: '', stderr: 'Not logged in\n', exitCode: 1 })).toEqual({ state: 'signed-out' })
-  })
-
-  it('reads anything it does not recognize as unknown', () => {
-    expect(readCodexStatus({ stdout: 'Not logged in\n', stderr: '', exitCode: 0 })).toEqual({ state: 'unknown' })
-    expect(readCodexStatus({ stdout: '', stderr: 'Error loading config.toml\n', exitCode: 1 }))
-      .toEqual({ state: 'unknown' })
-    expect(readCodexStatus({ stdout: 'Logged in using ChatGPT\n', stderr: '', exitCode: null }))
-      .toEqual({ state: 'unknown' })
-    expect(readCodexStatus({ stdout: 'Login state: fine\n', stderr: '', exitCode: 0 })).toEqual({ state: 'unknown' })
-  })
-})
 
 describe('CodexAccount', () => {
   it('builds the fixed read-only status command through the package-local wrapper', () => {
@@ -63,10 +41,7 @@ describe('CodexAccount', () => {
     expect(account.readStatus({ stdout: 'Not logged in', stderr: '', exitCode: 1 })).toEqual({ state: 'signed-out' })
   })
 
-  it('reports a Codex home set by the provider or the parent environment, in any letter case', () => {
-    expect(setsCodexHome({})).toBe(false)
-    expect(setsCodexHome({ CODEX_HOME: '' })).toBe(false)
-    expect(setsCodexHome({ codex_home: '/work' })).toBe(true)
+  it('reports a Codex home set by the parent environment', () => {
     vi.stubEnv(CODEX_HOME_VARIABLE, '/inherited')
     expect(new CodexAccount('codex', {}, 250).customConfigDir).toBe(true)
   })

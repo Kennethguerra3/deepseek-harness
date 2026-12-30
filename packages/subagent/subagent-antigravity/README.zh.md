@@ -108,6 +108,8 @@ Google 的[条款](https://antigravity.google/terms)允许以无头模式运行�
 
 每次运行启动 `agy --input-format stream-json --output-format stream-json --disable-slash-commands --no-server`，在已配置时加上 `--model=<标识>`，并加上 `--mode=<模式>` 或只读的 `--settings=<JSON>`。任务是标准输入上的一行 JSON，随后标准输入关闭。`--no-server` 让智能体留在 dsh 拥有的进程内，而不是进入会比运行存活更久的共享服务器。运行在 CLI 的 `init` 事件到达且其权限模式被接受后发布，在其 `result` 事件时结算。
 
+`result` 事件的 `usage` 给出本次运行的词数。提供方在 `input_tokens` 和 `output_tokens` 为非负整数时把它们复制到结果的 `usage`，无法读取的计数会被丢弃；`input_tokens` 不含 CLI 单独报告的 `cache_read_tokens`，思考词数不会被复制。失败或被取消的轮次保留其 `result` 事件携带的计数。`result` 中没有可读计数的运行不返回 `usage`。
+
 </details>
 
 -----
@@ -142,7 +144,7 @@ Antigravity 智能体在新对话中以一条用户消息接收任务的文本�
 
 #### 模型看到什么
 
-通过 `dsh-tool-subagent`，父模型先收到子级名称，随后收到答案，或带停止原因与安全诊断的失败通知；CLI 未登录时，诊断前还有[登录文本](../agent-accounts/README.zh.md#model-experience)。失败或被取消的运行还会返回智能体最近一条消息的文本。工具活动、stderr、用量以及 CLI 自己的错误文本不会被复制。
+通过 `dsh-tool-subagent`，父模型先收到子级名称，随后收到答案，或带停止原因与安全诊断的失败通知；CLI 未登录时，诊断前还有[登录文本](../agent-accounts/README.zh.md#model-experience)。失败或被取消的运行还会返回智能体最近一条消息的文本。工具活动、stderr 以及 CLI 自己的错误文本不会被复制；报告的词数作为模型看不到的通知元数据进入父级日志。
 
 #### Token 影响
 

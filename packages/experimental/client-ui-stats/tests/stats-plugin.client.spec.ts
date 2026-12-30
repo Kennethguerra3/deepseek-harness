@@ -21,11 +21,12 @@ import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { de, en, es, fr, ja, NS, pt, ru, zh } from '../src/client/locales.ts'
 import type {
-  StatsCall, StatsContribution, StatsSnapshot, StatsStepMetrics, StatsStepState, StatsViewNode,
+  StatsAgentUsage, StatsCall, StatsContribution, StatsSnapshot, StatsStepMetrics, StatsStepState, StatsViewNode,
 } from '../src/client/stats-contract.ts'
 import { TARGET } from '../src/client/stats-definition.ts'
 import { eventMetrics } from '../src/client/stats-event.ts'
 import { StatsView } from '../src/client/StatsView.tsx'
+import { resolveAgentRows } from '../src/client/stats-subagent.ts'
 import {
   EMPTY_STATS_SNAPSHOT, statsViewDefinition, registerStatsConversationView,
 } from '../src/client/stats-snapshot-builder.ts'
@@ -437,6 +438,7 @@ describe('browser plugin registration', () => {
     expect(bench.localeRegister).toHaveBeenCalledWith(NS, { zh, en, ja, de, es, fr, pt, ru })
     expect(bench.events.map(definition => definition.kind)).toEqual([
       'stats-step', 'stats-prompt', 'stats-turn-end', 'stats-code-mode', 'stats-compaction', 'stats-event',
+      'stats-subagent',
     ])
     expect(clientInject).toEqual(['slots', 'sessions', 'uiConversation', 'locale'])
     expect(bench.views).toEqual([statsViewDefinition])
@@ -583,7 +585,7 @@ describe('browser plugin registration', () => {
     const injected = injectEntry!(SID)
     expect(bench.binding).toHaveBeenCalledWith(SID)
     expect(injected.hooks.stats.getSnapshot()).toBe(EMPTY_STATS_SNAPSHOT)
-    const published: StatsSnapshot = { turns: [], stepCount: 0 }
+    const published: StatsSnapshot = { turns: [], stepCount: 0, agents: [] }
     bench.setSnapshot(published)
     expect(injected.hooks.stats.getSnapshot()).toBe(published)
     const listener = vi.fn()
@@ -594,7 +596,7 @@ describe('browser plugin registration', () => {
     // While history lasts the page is prepared for the view to publish.
     bench.setHasMore(true)
     bench.loadOlder.mockImplementationOnce(() => {
-      bench.setSnapshot({ turns: [], stepCount: 0 })
+      bench.setSnapshot({ turns: [], stepCount: 0, agents: [] })
       bench.notify()
     })
     expect(await injected.loadOlder()).toBe('prepared')
@@ -638,7 +640,7 @@ describe('snapshot builder', () => {
     const builder = statsViewDefinition.create()
     expect(builder.empty).toBe(EMPTY_STATS_SNAPSHOT)
     const empty = builder.replace({ nodes: [], timeline: { turnOrder: [], turns: new Map() } })
-    expect(empty).toEqual({ turns: [], stepCount: 0 })
+    expect(empty).toEqual({ turns: [], stepCount: 0, agents: [] })
     const snapshot = builder.replace({
       nodes: [node('stats-step:1:1', { kind: 'step', metrics: measuredStep(1, 1, 1_000, 1_800) })],
       timeline: { turnOrder: [1], turns: new Map() },
@@ -1052,6 +1054,106 @@ describe('conversation Definitions', () => {
     )
     expect(snapshot?.stepCount).toBe(1)
     expect(snapshot!.turns[0]!.steps[0]!.ttft).toBe(300)
+  })
+
+  it('groups the window by model route and lists each out-of-process subagent, reported or not', async () => {
+    const definitions = await registeredDefinitions()
+    const notice = (childId: string, name: string, extra: Record<string, unknown> = {}, run = 1): SessionEvent => event('user/message', {
+      role: 'user',
+      id: `notice-${childId}-${run}`,
+      content: [{ type: 'text', text: `Background subagent ${name} finished.` }],
+      source: {
+        kind: 'subagent-settled',
+        form: 'notice',
+        summary: `Background subagent ${name} finished. It cannot receive follow-up messages.`,
+        stopReason: 'completed',
+        senderSessionId: childId,
+        ...extra,
+      },
+    })
+    const answer = (turn: number, step: number, provider: string, model: string, time: number, reported = true): SessionEvent =>
+      event('assistant/message', {
+        turn,
+        step,
+        message: { id: `m${step}`, role: 'assistant', content: [], source: { kind: 'model', provider, model } },
+        stream: stream(time - 100),
+        ...reported ? { usage } : {},
+      }, time)
+    const snapshot = assemble(definitions, [
+      entry(event('turn/start', { turn: 1 })),
+      entry(event('user/message', { role: 'user', id: 'u1', content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } })),
+      entry(event('step/start', { turn: 1, step: 1 }, 2_000)),
+      entry(answer(1, 1, 'deepseek', 'deepseek-v4', 2_400)),
+      entry(event('subagent/catalog', {
+        version: 3, childId: 'child-codex', childCreatedAt: 2_450, mode: 'external', label: 'review', name: 'reviewer',
+      }, 2_450)),
+      entry(event('subagent/catalog', {
+        version: 3, childId: 'child-gemini', childCreatedAt: 2_460, mode: 'external', label: 'scan', name: 'scanner',
+      }, 2_460)),
+      entry(event('subagent/catalog', {
+        version: 3, childId: 'child-claude', childCreatedAt: 2_465, mode: 'external', label: 'audit', name: 'auditor',
+      }, 2_465)),
+      entry(event('subagent/catalog', {
+        version: 3, childId: 'child-local', childCreatedAt: 2_470, mode: 'continuable', label: 'draft', name: 'drafter',
+      }, 2_470)),
+      // Still running: a child whose run has not settled is no row yet.
+      entry(event('subagent/catalog', {
+        version: 3, childId: 'child-pending', childCreatedAt: 2_480, mode: 'external', label: 'wait', name: 'waiter',
+      }, 2_480)),
+      entry(event('step/end', { turn: 1, step: 1 }, 2_500)),
+      entry(event('step/start', { turn: 1, step: 2 }, 2_600)),
+      entry(answer(1, 2, 'openai-codex', 'gpt-5.5', 2_900, false)),
+      entry(event('step/end', { turn: 1, step: 2 }, 3_000)),
+      entry(event('turn/end', { turn: 1, reason: { kind: 'completed' } }, 3_100)),
+      entry(event('turn/start', { turn: 2 })),
+      entry(notice('child-codex', 'reviewer', { usage: { inputTokens: 32_404, outputTokens: 387 } })),
+      entry(notice('child-gemini', 'scanner')),
+      entry(notice('child-claude', 'auditor', { usage: { inputTokens: 10, outputTokens: 5 } })),
+      entry(notice('child-claude', 'auditor', { usage: { inputTokens: 20 } }, 2)),
+      entry(notice('child-local', 'drafter')),
+      entry(event('step/start', { turn: 2, step: 1 }, 4_000)),
+      entry(answer(2, 1, 'deepseek', 'deepseek-v4', 4_400)),
+      entry(event('step/end', { turn: 2, step: 1 }, 4_500)),
+      entry(event('turn/end', { turn: 2, reason: { kind: 'completed' } }, 4_600)),
+    ])
+    expect(snapshot?.turns.map(turn => turn.turn)).toEqual([1, 2])
+    const summary = (agent: StatsAgentUsage): readonly unknown[] => (agent.kind === 'route'
+      ? [agent.provider, agent.model, agent.requests, agent.inputReported, agent.outputReported, agent.inputTokens,
+        agent.outputTokens]
+      : [agent.childId, agent.name, agent.external, agent.requests, agent.inputReported, agent.outputReported,
+        agent.inputTokens, agent.outputTokens])
+    expect(snapshot?.agents.map(summary)).toEqual([
+      ['deepseek', 'deepseek-v4', 2, 2, 2, 1_200, 80],
+      ['openai-codex', 'gpt-5.5', 1, 0, 0, null, null],
+      ['child-codex', 'reviewer', true, 1, 1, 1, 32_404, 387],
+      // The CLI reported nothing: no count, never zero.
+      ['child-gemini', 'scanner', true, 1, 0, 0, null, null],
+      // Both runs reported input, only the first reported output: the output sum covers one run of two.
+      ['child-claude', 'auditor', true, 2, 2, 1, 30, 5],
+      ['child-local', 'drafter', false, 1, 0, 0, null, null],
+    ])
+    // The view leaves out the child that ran in process.
+    expect(resolveAgentRows(snapshot!.agents, undefined).map(row => row.name))
+      .toEqual(['deepseek-v4', 'gpt-5.5', 'reviewer', 'scanner', 'auditor'])
+
+    // A window that pages out the catalog entries still records each settled child; the Session catalog names them
+    // and keeps the one whose CLI reported nothing.
+    const paged = assemble(definitions, [
+      entry(notice('child-codex', 'reviewer', { usage: { outputTokens: 12 } })),
+      entry(notice('child-gemini', 'scanner')),
+    ])
+    expect(paged?.agents.map(summary)).toEqual([
+      ['child-codex', null, null, 1, 0, 1, null, 12],
+      ['child-gemini', null, null, 1, 0, 0, null, null],
+    ])
+    expect(resolveAgentRows(paged!.agents, undefined).map(row => row.name)).toEqual(['child-codex'])
+    expect(resolveAgentRows(paged!.agents, [
+      { id: 'child-codex' as SessionId, createdAt: 2_450, mode: 'external', label: 'review', name: 'reviewer' },
+      { id: 'child-gemini' as SessionId, createdAt: 2_460, mode: 'external', label: 'scan', name: 'scanner' },
+    ]).map(row => [row.name, row.inputTokens, row.outputTokens])).toEqual([
+      ['reviewer', null, 12],
+      ['scanner', null, null],
+    ])
   })
 
   it('publishes a prompt node from a human-typed user message location', async () => {

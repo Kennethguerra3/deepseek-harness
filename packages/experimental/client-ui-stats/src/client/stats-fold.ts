@@ -315,6 +315,7 @@ export function newState(
     firstTokenTime: null,
     messageTime: null,
     usage: null,
+    route: null,
     interrupted: false,
     toolPairs: 0,
     toolMs: 0,
@@ -427,6 +428,7 @@ export function foldEvent(
         ...next,
         messageTime: next.messageTime ?? event.time,
         usage: event.data.usage ?? next.usage,
+        route: { provider: event.data.message.source.provider, model: event.data.message.source.model },
         interrupted: event.data.interrupted === true,
         ...answer === null
           ? {}
@@ -675,6 +677,7 @@ export function stepMetrics(state: StatsStepState): StatsStepMetrics {
     running: !state.ended,
     interrupted: state.interrupted,
     aborted: state.ended && !settled,
+    route: state.route,
     mark: state.mark,
     prompt: state.prompt,
     images: state.images,

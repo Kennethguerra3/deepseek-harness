@@ -30,8 +30,12 @@ import type {
 } from '@deepseek-ai/dsh-subprocess'
 import {
   CodexAppServerWire,
+  type CodexReadOnlyBreach,
   type CodexWireFailureFacts,
+  type CodexWireMode,
 } from './wire.ts'
+
+export type { CodexReadOnlyBreach, CodexWireMode } from './wire.ts'
 
 /** Default POSIX grace between subprocess termination tiers. */
 export const DEFAULT_DISPOSE_GRACE_MS = 3_000
@@ -78,11 +82,14 @@ type CodexFailureStage =
 
 type CodexFailureCategory = CodexWireFailureFacts['category'] | 'process'
 
-interface CodexFailureFacts {
+/** Fixed facts of a failed Codex run; none of them quotes the task, the answer, or the product's own messages. */
+export interface CodexFailureFacts {
   readonly stage: CodexFailureStage
   readonly category: CodexFailureCategory
   readonly httpStatus?: number | undefined
   readonly outcome?: SubprocessOutcome | undefined
+  /** What broke a `read-only` run; present only with the `read-only` category. */
+  readonly breach?: CodexReadOnlyBreach | undefined
 }
 
 function failureDiagnostic(facts: CodexFailureFacts): string {
@@ -94,6 +101,7 @@ function failureDiagnostic(facts: CodexFailureFacts): string {
   if (facts.httpStatus !== undefined) {
     fields.push(`HTTP status: ${facts.httpStatus}`)
   }
+  if (facts.breach !== undefined) fields.push(`breach: ${facts.breach}`)
   const processFields = [
     ['exit code', facts.outcome?.exitCode],
     ['signal', facts.outcome?.signal],
@@ -124,6 +132,17 @@ class CodexRunFailure extends Error {
  */
 export function isCodexRunFailure(value: unknown): value is Error {
   return value instanceof CodexRunFailure
+}
+
+/**
+ * The fixed facts of a failed start or run.
+ * @param value - a start rejection, or an error a run reported through {@link CodexRunSpec.onError}.
+ * @returns the facts of a product failure, also the first one inside the AggregateError of a start whose cleanup failed
+ * too; undefined for task validation, cancellation, and any other error.
+ */
+export function codexFailureFacts(value: unknown): CodexFailureFacts | undefined {
+  const failure: unknown = value instanceof AggregateError ? value.errors[0] : value
+  return failure instanceof CodexRunFailure ? failure.facts : undefined
 }
 
 /**
@@ -161,8 +180,8 @@ export interface CodexRunSpec {
   readonly cwd: string
   /** Profile-selected native model; omitted to preserve Codex settings. */
   readonly model?: string
-  /** Profile-selected native non-interactive permission mode. */
-  readonly permissionMode: CodexPermissionMode
+  /** Profile-selected native non-interactive permission mode, or `read-only` for a model route. */
+  readonly permissionMode: CodexWireMode
   /** Explicit deployment/test environment layered after the shared scrub. */
   readonly env: Record<string, string>
   /** Subprocess termination grace passed to the shared managed-range owner. */
@@ -173,6 +192,8 @@ export interface CodexRunSpec {
   readonly onError?: (error: Error, stopReason: SubagentStopReason) => void
   /** This CLI's `ctx.agentAccounts` registration, which explains a failed run when the CLI reports no sign-in. */
   readonly account?: Pick<AgentCliAccountHandle, 'explainFailure'>
+  /** Receives the answer text while Codex writes it; see the wire's `onAnswerText`. */
+  readonly onAnswerText?: (text: string) => void
 }
 
 function thrown(value: unknown): Error {
@@ -239,12 +260,12 @@ export async function disposeCodexChild(
 
 /**
  * Start the real `codex app-server --stdio` child and publish its one-shot run.
- * @param request - resolved shared subagent request.
+ * @param request - the task and its cancellation signal; the rest of a subagent request is not read.
  * @param spec - Workspace, environment, process service, and diagnostic policy.
  * @returns the published run after initialization and ephemeral thread creation.
  */
 export async function startCodexRun(
-  request: SubagentStartRequest,
+  request: Pick<SubagentStartRequest, 'prompt' | 'signal'>,
   spec: CodexRunSpec,
 ): Promise<SubagentRun> {
   const texts = textTask(request.prompt)
@@ -273,6 +294,7 @@ export async function startCodexRun(
     child.stdin as NonNullable<SubprocessHandle['stdin']>,
     spec.permissionMode,
     spec.model,
+    spec.onAnswerText,
   )
   const onStderr = (chunk: Buffer | string): void => {
     const bytes = typeof chunk === 'string' ? Buffer.from(chunk) : chunk
@@ -347,13 +369,13 @@ export async function startCodexRun(
       // Let an already-exiting process publish those facts before rollback.
       await new Promise<void>((resolve) => { setImmediate(resolve) })
     }
-    const failure = new CodexRunFailure({
-      stage: startupStage,
-      category: 'unknown',
-      outcome: error instanceof CodexRunFailure
-        ? error.facts.outcome
-        : processFailureFacts?.outcome,
-    }, thrown(error))
+    const outcome = error instanceof CodexRunFailure
+      ? error.facts.outcome
+      : processFailureFacts?.outcome
+    const breach = wire.readOnlyBreach()
+    const failure = new CodexRunFailure(breach === undefined
+      ? { stage: startupStage, category: 'unknown', outcome }
+      : { stage: startupStage, category: 'read-only', outcome, breach }, thrown(error))
     try {
       await disposeProcess()
     } catch (disposeError: unknown) {
@@ -446,6 +468,7 @@ export async function startCodexRun(
     },
     collectOutput,
     collectDiagnostic: () => diagnostic,
+    collectUsage: () => wire.collectUsage(),
     cancelled: () => runAbort.signal.aborted,
     onError: spec.onError,
     signal: request.signal,

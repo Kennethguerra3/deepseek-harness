@@ -21,9 +21,12 @@ import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { AssistantOutputFold, settleRunResult, subprocessRunHandle } from '@deepseek-ai/dsh-subagent'
-import type { SubagentResult, SubagentRun, SubagentStartRequest, SubagentStopReason } from '@deepseek-ai/dsh-subagent'
+import type {
+  SubagentResult, SubagentRun, SubagentStartRequest, SubagentStopReason, SubagentUsage,
+} from '@deepseek-ai/dsh-subagent'
 import type { SubprocessHandle, SubprocessOutcome, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import { guardedInput, isRecord, isToolKind, type ChildReport } from './guarded-input.ts'
+import { TextQueue } from './text-queue.ts'
 
 /** Fixed response to child permission requests: reject by default, or select the first allow option. */
 export type PermissionPolicy = 'allow' | 'reject'
@@ -120,9 +123,11 @@ export const DEFAULT_DISPOSE_EOF_GRACE_MS = 6_000
 /** Default POSIX grace between SIGTERM and SIGKILL on dispose (the `disposeGraceMs` config). */
 export const DEFAULT_DISPOSE_GRACE_MS = 3_000
 
-type AcpFailureStage = 'initialize' | 'new-session' | 'prompt' | 'process' | 'teardown'
+/** The step of a run that failed. */
+export type AcpFailureStage = 'initialize' | 'new-session' | 'prompt' | 'process' | 'teardown'
 
-type AcpFailureCategory =
+/** The class of a failure, from the protocol operation and what the child reported. */
+export type AcpFailureCategory =
   | 'protocol'
   | 'configuration'
   | 'transport'
@@ -135,10 +140,15 @@ type AcpFailureCategory =
   | 'output-limit'
   | 'unknown'
 
-interface AcpFailureFacts {
+/** Closed facts of one failure. None of them quotes the child, the task, or the account. */
+export interface AcpFailureFacts {
+  /** The step that failed. */
   readonly stage: AcpFailureStage
+  /** The class of the failure. */
   readonly category: AcpFailureCategory
+  /** The child's terminal reason, when its prompt answer ended the run. */
   readonly stopReason?: StopReason | 'unknown'
+  /** How the child process exited, when that was observed. */
   readonly outcome?: SubprocessOutcome | undefined
   /** Kind of the tool call that a {@link AcpRunGuard} refused. */
   readonly tool?: ToolKind | 'unknown'
@@ -196,6 +206,18 @@ class AcpRunFailure extends /* plain-error: Read through its closed facts; the s
     )
     this.name = 'AcpRunFailure'
   }
+}
+
+/**
+ * Read the closed facts of a failure this module raised, so a caller can classify it without parsing its text.
+ * @param error - a rejection of {@link startAcpRun} or {@link streamAcpRun}, or an Error that `onError` received in a
+ * run with a guard. An `AggregateError` of a failed startup and a failed cleanup yields the startup's facts.
+ * @returns the facts, or undefined for a failure this module did not classify, such as a local cancellation.
+ */
+export function acpFailureFacts(error: unknown): AcpFailureFacts | undefined {
+  if (error instanceof AcpRunFailure) return error.facts
+  if (error instanceof AggregateError) return error.errors.map(acpFailureFacts).find(facts => facts !== undefined)
+  return undefined
 }
 
 /**
@@ -380,6 +402,33 @@ function terminalFailure(
 }
 
 /**
+ * The counts of a prompt answer's `usage` that are numbers. Settlement keeps only the ones that are token counts.
+ * @param usage - the answer's `usage`, unstable in ACP and absent when the agent reports none.
+ * @returns the numeric input and output counts, or undefined when neither is a number.
+ */
+function promptUsage(
+  usage: { readonly inputTokens?: unknown; readonly outputTokens?: unknown } | null | undefined,
+): SubagentUsage | undefined {
+  const inputTokens = usage?.inputTokens
+  const outputTokens = usage?.outputTokens
+  const counts: SubagentUsage = {
+    ...typeof inputTokens === 'number' ? { inputTokens } : {},
+    ...typeof outputTokens === 'number' ? { outputTokens } : {},
+  }
+  return Object.keys(counts).length === 0 ? undefined : counts
+}
+
+/** A run whose answer text also arrives while the child writes it. */
+export interface AcpStreamingRun extends SubagentRun {
+  /**
+   * The answer text in the order the child sent it, with the same text the result holds: text sent before the prompt,
+   * or after a guard ended the run, is left out. Text that arrives while the reader waits is joined into one item. It
+   * ends once {@link SubagentRun.result} settles and never throws; read it once.
+   */
+  readonly text: AsyncIterable<string>
+}
+
+/**
  * Start and publish one ACP child after initialization and session creation.
  * Child failures resolve through the run result. Startup rejects with fixed
  * safe facts after provider-owned cleanup; successful cleanup proves managed
@@ -391,7 +440,35 @@ function terminalFailure(
  * policy, dispose graces, and the optional error sink.
  * @returns the ready run handle for the child subprocess.
  */
-export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpec): Promise<SubagentRun> {
+export function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpec): Promise<SubagentRun> {
+  return launchAcpRun(request, spec, undefined)
+}
+
+/**
+ * Start one ACP child as {@link startAcpRun} does, and also hand its answer text out while the child writes it. The
+ * result, the failures, and the disposal are those of {@link startAcpRun}.
+ * @param request - the start request; only its prompt and signal are read.
+ * @param spec - the resolved spawn spec.
+ * @returns the ready run handle, with the answer text as it arrives.
+ */
+export async function streamAcpRun(
+  request: Pick<SubagentStartRequest, 'prompt' | 'signal'>, spec: AcpRunSpec,
+): Promise<AcpStreamingRun> {
+  const text = new TextQueue()
+  const run = await launchAcpRun(request, spec, (chunk) => { text.push(chunk) })
+  const close = (): void => { text.close() }
+  // The result settles every failure of the child, so both arms only end the text.
+  void run.result.then(close, close)
+  return { id: run.id, result: run.result, dispose: () => run.dispose(), text }
+}
+
+/**
+ * The run of {@link startAcpRun}.
+ * @param onText - receives each piece of answer text the result keeps, in order, before the result settles.
+ */
+async function launchAcpRun(
+  request: Pick<SubagentStartRequest, 'prompt' | 'signal'>, spec: AcpRunSpec, onText: ((text: string) => void) | undefined,
+): Promise<SubagentRun> {
   if (request.signal.aborted) throw new Error('subagent request was aborted before the ACP child started')
   // ACP session ids are unique only within the child server. The lifecycle id
   // is minted in the parent namespace so fresh processes cannot collide with
@@ -530,7 +607,10 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
         // Text sent before the prompt, such as a startup notice, is no part of the answer.
         if (!flags.prompted) return
         retain(report.text, limits)
-        if (flags.violation === undefined) fold.pushText(report.text)
+        if (flags.violation === undefined) {
+          fold.pushText(report.text)
+          onText?.(report.text)
+        }
         return
       case 'tool-call':
         checkToolCall(report, limits)
@@ -548,7 +628,9 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
     .onNotification(methods.client.session.update, ({ params }) => {
       const update = params.update
       if (update.sessionUpdate === 'agent_message_chunk') {
-        fold.pushText(acpContentText(update.content))
+        const text = acpContentText(update.content)
+        fold.pushText(text)
+        onText?.(text)
       }
       // Other updates (thoughts, tool calls, plans) are consumed but not
       // surfaced — the subagent returns only its final answer.
@@ -725,10 +807,13 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
         ])
         const stopReason = acpStopReason(promptResult.stopReason)
         diagnostic = terminalFailure(promptResult.stopReason, latestPermission, spec)
+        // The prompt answer's usage is unstable in ACP and covers the whole child session, which holds this one prompt.
+        const usage = promptUsage(promptResult.usage)
         return {
           output: collectOutput(),
           ...(diagnostic === undefined ? {} : { diagnostic }),
           stopReason,
+          ...(usage === undefined ? {} : { usage }),
         }
       } catch (error: unknown) {
         if (!flags.cancelled) {

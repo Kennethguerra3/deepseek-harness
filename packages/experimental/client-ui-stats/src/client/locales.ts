@@ -16,7 +16,7 @@ export const zh = {
   'trigger.webhook': 'Webhook',
   'trigger.tool-jobs': '后台任务',
   'trigger.cordis-host-runner': '插件触发',
-  'trigger.subagent-settled': '子代理完成',
+  'trigger.subagent-settled': '子智能体完成',
   'trigger.goal': '目标轮次',
   'trigger.context': '上下文唤醒',
   'trigger.other': '自动触发',
@@ -186,6 +186,18 @@ export const zh = {
   'steps.filter': '只看 {tool}',
   'steps.clear': '取消筛选',
   'steps.matched': '{count} 步用到 {tool}',
+  'byAgent': '按智能体',
+  'byAgent.note': '仅统计已加载的轮次，不是整个会话；数值为各模型路由或 CLI 自报的词数。各 CLI 计算缓存输入的方式不同，输入无法跨产品比较。并非账单。',
+  'byAgent.subagent': '子智能体',
+  'agentColumn': '智能体',
+  'requestsColumn': '请求数',
+  'requestsColumn.title': '模型路由为已完成的模型请求数；子智能体为已结束的运行次数',
+  'inputColumn': '输入',
+  'inputColumn.title': '模型路由计入整个提示词（含缓存读写）；子智能体按其 CLI 的口径计数，各 CLI 对缓存词数的处理不同',
+  'outputColumn': '输出',
+  'notReported': 'CLI 未报告',
+  'noUsage': '无数据',
+  'byAgent.partial': '{total} 次中有 {reported} 次报告了此项',
 } as const
 
 /** The performance dictionary key union. */
@@ -384,6 +396,18 @@ export const en: Record<StatsKey, string> = {
   'steps.filter': 'Only {tool}',
   'steps.clear': 'Clear filter',
   'steps.matched': '{count} steps used {tool}',
+  'byAgent': 'By agent',
+  'byAgent.note': 'Loaded turns only, not the whole session: token counts as each model route or CLI reported them. Each CLI counts cached input its own way, so input is not comparable across products. Not a bill.',
+  'byAgent.subagent': 'Subagent',
+  'agentColumn': 'Agent',
+  'requestsColumn': 'Requests',
+  'requestsColumn.title': 'Settled model requests of a route, or finished runs of a subagent',
+  'inputColumn': 'Input',
+  'inputColumn.title': 'A route counts its whole prompt, cache reads and writes included; a subagent counts as its CLI does, and CLIs differ on cached tokens',
+  'outputColumn': 'Output',
+  'notReported': 'Not reported by the CLI',
+  'noUsage': 'Not reported',
+  'byAgent.partial': '{reported} of {total} reported it',
 }
 
 /** Japanese dictionary, checked complete against the Chinese source of truth. */
@@ -569,6 +593,18 @@ export const ja: Record<StatsKey, string> = {
   'steps.filter': '{tool} のみ',
   'steps.clear': '絞り込みを解除',
   'steps.matched': '{count} ステップが {tool} を使用',
+  'byAgent': 'エージェント別',
+  'byAgent.note': '読み込んだターンだけが対象で、セッション全体ではありません。各モデルルートまたは CLI が報告したトークン数です。キャッシュ済み入力の数え方は CLI ごとに異なるため、入力は製品間で比較できません。請求額ではありません。',
+  'byAgent.subagent': 'サブエージェント',
+  'agentColumn': 'エージェント',
+  'requestsColumn': 'リクエスト',
+  'requestsColumn.title': 'ルートは完了したモデルリクエスト数、サブエージェントは終了した実行回数',
+  'inputColumn': '入力',
+  'inputColumn.title': 'ルートはキャッシュの読み書きを含むプロンプト全体を数えます。サブエージェントは CLI の数え方に従い、キャッシュ済みトークンの扱いは CLI ごとに異なります',
+  'outputColumn': '出力',
+  'notReported': 'CLI が報告していません',
+  'noUsage': 'データなし',
+  'byAgent.partial': '{total} 件中 {reported} 件がこの値を報告',
 }
 
 /** Spanish dictionary. */
@@ -751,6 +787,18 @@ export const es: Record<StatsKey, string> = {
   'steps.filter': 'Solo {tool}',
   'steps.clear': 'Quitar filtro',
   'steps.matched': '{count} pasos usaron {tool}',
+  'byAgent': 'Por agente',
+  'byAgent.note': 'Solo los turnos cargados, no toda la sesión: tokens tal como los informó cada ruta de modelo o CLI. Cada CLI cuenta la entrada en caché a su manera, así que la entrada no se puede comparar entre productos. No es una factura.',
+  'byAgent.subagent': 'Subagente',
+  'agentColumn': 'Agente',
+  'requestsColumn': 'Peticiones',
+  'requestsColumn.title': 'Peticiones al modelo terminadas de una ruta, o ejecuciones terminadas de un subagente',
+  'inputColumn': 'Entrada',
+  'inputColumn.title': 'Una ruta cuenta todo su prompt, con las lecturas y escrituras de caché; un subagente cuenta como lo hace su CLI, y cada CLI trata distinto los tokens en caché',
+  'outputColumn': 'Salida',
+  'notReported': 'La CLI no lo informa',
+  'noUsage': 'Sin dato',
+  'byAgent.partial': '{reported} de {total} lo informaron',
 }
 
 /** French dictionary. */
@@ -933,6 +981,18 @@ export const fr: Record<StatsKey, string> = {
   'steps.filter': 'Uniquement {tool}',
   'steps.clear': 'Effacer le filtre',
   'steps.matched': '{count} étapes ont utilisé {tool}',
+  'byAgent': 'Par agent',
+  'byAgent.note': 'Seulement les tours chargés, pas toute la session : jetons tels que chaque route de modèle ou CLI les a déclarés. Chaque CLI compte l\'entrée en cache à sa façon, donc l\'entrée n\'est pas comparable d\'un produit à l\'autre. Ce n\'est pas une facture.',
+  'byAgent.subagent': 'Sous-agent',
+  'agentColumn': 'Agent',
+  'requestsColumn': 'Requêtes',
+  'requestsColumn.title': 'Requêtes de modèle terminées d\'une route, ou exécutions terminées d\'un sous-agent',
+  'inputColumn': 'Entrée',
+  'inputColumn.title': 'Une route compte toute son invite, lectures et écritures du cache comprises ; un sous-agent compte comme sa CLI, et les CLI traitent différemment les jetons en cache',
+  'outputColumn': 'Sortie',
+  'notReported': 'Non déclaré par la CLI',
+  'noUsage': 'Non déclaré',
+  'byAgent.partial': '{reported} sur {total} l\'ont déclaré',
 }
 
 /** German dictionary. */
@@ -1115,6 +1175,18 @@ export const de: Record<StatsKey, string> = {
   'steps.filter': 'Nur {tool}',
   'steps.clear': 'Filter löschen',
   'steps.matched': '{count} Schritte haben {tool} verwendet',
+  'byAgent': 'Nach Agent',
+  'byAgent.note': 'Nur die geladenen Runden, nicht die ganze Sitzung: Token, wie jede Modellroute oder CLI sie gemeldet hat. Jede CLI zählt gecachte Eingabe auf ihre Weise, daher ist die Eingabe zwischen Produkten nicht vergleichbar. Das ist keine Rechnung.',
+  'byAgent.subagent': 'Subagent',
+  'agentColumn': 'Agent',
+  'requestsColumn': 'Anfragen',
+  'requestsColumn.title': 'Abgeschlossene Modellanfragen einer Route oder beendete Läufe eines Subagenten',
+  'inputColumn': 'Eingabe',
+  'inputColumn.title': 'Eine Route zählt ihren ganzen Prompt einschließlich Cache-Lesen und -Schreiben; ein Subagent zählt wie seine CLI, und CLIs behandeln gecachte Token unterschiedlich',
+  'outputColumn': 'Ausgabe',
+  'notReported': 'Von der CLI nicht gemeldet',
+  'noUsage': 'Keine Angabe',
+  'byAgent.partial': '{reported} von {total} haben es gemeldet',
 }
 
 /** Russian dictionary. */
@@ -1297,6 +1369,18 @@ export const ru: Record<StatsKey, string> = {
   'steps.filter': 'Только {tool}',
   'steps.clear': 'Сбросить фильтр',
   'steps.matched': 'Шагов с {tool}: {count}',
+  'byAgent': 'По агентам',
+  'byAgent.note': 'Только загруженные ходы, а не вся сессия: токены, о которых сообщил каждый маршрут модели или CLI. Каждая CLI по-своему учитывает кэшированный ввод, поэтому ввод нельзя сравнивать между продуктами. Это не счёт.',
+  'byAgent.subagent': 'Субагент',
+  'agentColumn': 'Агент',
+  'requestsColumn': 'Запросы',
+  'requestsColumn.title': 'Завершённые запросы к модели для маршрута или завершённые запуски субагента',
+  'inputColumn': 'Ввод',
+  'inputColumn.title': 'Маршрут считает весь промпт, включая чтение и запись кэша; субагент считает так, как его CLI, а CLI по-разному учитывают кэшированные токены',
+  'outputColumn': 'Вывод',
+  'notReported': 'CLI не сообщает',
+  'noUsage': 'Нет данных',
+  'byAgent.partial': 'Сообщили {reported} из {total}',
 }
 
 /** Portuguese dictionary. */
@@ -1479,4 +1563,16 @@ export const pt: Record<StatsKey, string> = {
   'steps.filter': 'Apenas {tool}',
   'steps.clear': 'Limpar filtro',
   'steps.matched': '{count} etapas usaram {tool}',
+  'byAgent': 'Por agente',
+  'byAgent.note': 'Só os turnos carregados, não a sessão inteira: tokens como cada rota de modelo ou CLI os informou. Cada CLI conta a entrada em cache do seu jeito, então a entrada não é comparável entre produtos. Não é uma fatura.',
+  'byAgent.subagent': 'Subagente',
+  'agentColumn': 'Agente',
+  'requestsColumn': 'Requisições',
+  'requestsColumn.title': 'Requisições de modelo concluídas de uma rota, ou execuções concluídas de um subagente',
+  'inputColumn': 'Entrada',
+  'inputColumn.title': 'Uma rota conta todo o prompt, incluindo leitura e gravação de cache; um subagente conta como sua CLI, e cada CLI trata de forma diferente os tokens em cache',
+  'outputColumn': 'Saída',
+  'notReported': 'Não informado pela CLI',
+  'noUsage': 'Sem dado',
+  'byAgent.partial': '{reported} de {total} informaram',
 }

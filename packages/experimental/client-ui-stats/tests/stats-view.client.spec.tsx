@@ -26,8 +26,8 @@ import {
   formatTokensShort, formatTps,
 } from '../src/client/stats-format.ts'
 import type {
-  StatsCall, StatsCompactionMetrics, StatsEventMetrics, StatsSnapshot, StatsStepMetrics, StatsToolCount,
-  StatsTurnMetrics,
+  StatsCall, StatsCompactionMetrics, StatsEventMetrics, StatsSnapshot, StatsStepMetrics, StatsSubagentUsage,
+  StatsToolCount, StatsTurnMetrics,
   LoadOlderResult,
 } from '../src/client/stats-contract.ts'
 
@@ -206,7 +206,7 @@ function turnSnapshot(
   steps: readonly StatsStepMetrics[],
   overrides: Partial<StatsTurnMetrics> = {},
 ): StatsSnapshot {
-  return { turns: [turn({ steps, ...overrides })], stepCount: steps.length }
+  return { turns: [turn({ steps, ...overrides })], stepCount: steps.length, agents: [] }
 }
 
 /** A one-turn, one-step snapshot carrying the given calls. */
@@ -414,7 +414,7 @@ afterEach(() => {
 
 describe('empty state and footer', () => {
   it('shows the empty message, the summary, and a disabled expand-all button', () => {
-    mount({ turns: [], stepCount: 0 })
+    mount({ turns: [], stepCount: 0, agents: [] })
     expect(screen.getByText(say('empty'))).toBeTruthy()
     expect(screen.queryByRole('table')).toBeNull()
     // The footer carries controls only: the totals row owns the counts.
@@ -424,7 +424,7 @@ describe('empty state and footer', () => {
   })
 
   it('renders every published turn with a summary and an expand-all button', () => {
-    mount({ turns: [turn({ turn: 1 }), turn({ turn: 2 }), turn({ turn: 3 })], stepCount: 0 })
+    mount({ turns: [turn({ turn: 1 }), turn({ turn: 2 }), turn({ turn: 3 })], stepCount: 0, agents: [] })
     // A loaded window alone does not report a count: the totals row does, over
     // everything loaded, so the footer stays free of a second, partial figure.
     expect(screen.queryByText(say('summary', { turns: 3, steps: 0 }))).toBeNull()
@@ -435,7 +435,7 @@ describe('empty state and footer', () => {
   })
 
   it('toggles one turn row and all turns from the footer', () => {
-    mount({ turns: [turn({ prompt: 'question' })], stepCount: 0 })
+    mount({ turns: [turn({ prompt: 'question' })], stepCount: 0, agents: [] })
     const row = rowWithPrefix(say('turn.label', { turn: 1 }))
     // The row is its own toggle, so the scope cell no longer repeats a hint word.
     expect(row.textContent).not.toContain(say('turn.collapse'))
@@ -472,6 +472,7 @@ describe('remembered footer choices', () => {
     return {
       turns: [turn({ turn: 1, context: 200, output: 30 }), turn({ turn: 2, context: 300, output: 40 })],
       stepCount: 2,
+      agents: [],
     }
   }
 
@@ -539,7 +540,7 @@ describe('remembered footer choices', () => {
 describe('older history', () => {
   /** Two settled turns, so one scroll can request an older page. */
   function twoTurns(): StatsSnapshot {
-    return { turns: [turn({ turn: 1 }), turn({ turn: 2 })], stepCount: 2 }
+    return { turns: [turn({ turn: 1 }), turn({ turn: 2 })], stepCount: 2, agents: [] }
   }
 
   it('waits for the reader to reach the top instead of loading history on open', async () => {
@@ -586,7 +587,7 @@ describe('older history', () => {
     vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(800)
     Object.defineProperty(Element.prototype, 'scrollHeight', { configurable: true, get: () => 400 })
     const store = mount(twoTurns(), loadOlder)
-    await act(async () => { store.set({ turns: [turn({ turn: 1 })], stepCount: 1 }) })
+    await act(async () => { store.set({ turns: [turn({ turn: 1 })], stepCount: 1, agents: [] }) })
     expect(loadOlder).toHaveBeenCalled()
   })
 
@@ -613,7 +614,7 @@ describe('older history', () => {
     layout.top = 400
     layout.height = 1_500
     await act(async () => {
-      store.set({ turns: [turn({ turn: 1 }), turn({ turn: 2 })], stepCount: 2 })
+      store.set({ turns: [turn({ turn: 1 }), turn({ turn: 2 })], stepCount: 2, agents: [] })
       gate.resolve('prepared')
     })
     // A repaint of the same turns reaches the follow-up check with nothing owed.
@@ -661,7 +662,7 @@ describe('older history', () => {
     expect(loadOlder).toHaveBeenCalledTimes(1)
     // The prepared page renders, and the reader reaches the top again for the next.
     act(() => {
-      store.set({ turns: [turn({ turn: 0 }), turn({ turn: 1 })], stepCount: 2 })
+      store.set({ turns: [turn({ turn: 0 }), turn({ turn: 1 })], stepCount: 2, agents: [] })
     })
     await act(async () => { fireEvent.scroll(scroller) })
     expect(loadOlder).toHaveBeenCalledTimes(2)
@@ -673,7 +674,7 @@ describe('older history', () => {
 
   it('ignores a scroll away from the top and keeps an empty snapshot quiet', () => {
     const emptyLoad = vi.fn(async (): Promise<LoadOlderResult> => 'prepared')
-    mount({ turns: [], stepCount: 0 }, emptyLoad)
+    mount({ turns: [], stepCount: 0, agents: [] }, emptyLoad)
     fireEvent.scroll(scrollRegion())
     expect(emptyLoad).not.toHaveBeenCalled()
 
@@ -724,7 +725,7 @@ describe('older history', () => {
     // The page lands and shows its rows; the flick that carried the reader there
     // is still arriving, so the commit that renders the page asks for the next.
     await act(async () => {
-      store.set({ turns: [turn({ turn: 1 }), turn({ turn: 2 })], stepCount: 2 })
+      store.set({ turns: [turn({ turn: 1 }), turn({ turn: 2 })], stepCount: 2, agents: [] })
       gate.resolve('prepared')
     })
     await act(async () => { fireEvent.wheel(scroller, { deltaY: -120 }) })
@@ -755,7 +756,7 @@ describe('older history', () => {
     })
     // The rows render while the flick is still arriving: the follow-up asks again.
     await act(async () => {
-      store.set({ turns: [turn({ turn: 1 }), turn({ turn: 2 })], stepCount: 2 })
+      store.set({ turns: [turn({ turn: 1 }), turn({ turn: 2 })], stepCount: 2, agents: [] })
     })
     expect(pages).toBeGreaterThan(1)
   })
@@ -814,7 +815,7 @@ describe('older history', () => {
     const positioned = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       return box(this.matches('tr[data-turn]') ? layout.rowTop : 0)
     })
-    const store = mount({ turns: [turn({ turn: 2 }), turn({ turn: 3 })], stepCount: 2 }, loadOlder)
+    const store = mount({ turns: [turn({ turn: 2 }), turn({ turn: 3 })], stepCount: 2, agents: [] }, loadOlder)
     const scroller = scrollRegion()
     // Inside the paging zone but not pinned at the top: this is where a prepend
     // must be held still.
@@ -827,6 +828,7 @@ describe('older history', () => {
       store.set({
         turns: [turn({ turn: 1 }), turn({ turn: 2 }), turn({ turn: 3 })],
         stepCount: 3,
+        agents: [],
       })
     })
     layout.height = 1_500
@@ -853,7 +855,7 @@ describe('older history', () => {
     })
     const positioned = vi.spyOn(Element.prototype, 'getBoundingClientRect')
       .mockImplementation(function (this: Element) { return box(100) })
-    const store = mount({ turns: [turn({ turn: 2 }), turn({ turn: 3 })], stepCount: 2 }, loadOlder)
+    const store = mount({ turns: [turn({ turn: 2 }), turn({ turn: 3 })], stepCount: 2, agents: [] }, loadOlder)
     const scroller = scrollRegion()
     // The scrollport carries the metrics the view reads; the top is offset 0.
     Object.defineProperty(scroller, 'scrollTop', {
@@ -871,7 +873,7 @@ describe('older history', () => {
     await act(async () => {
       gate.resolve('prepared')
       await gate.promise
-      store.set({ turns: [turn({ turn: 1 }), turn({ turn: 2 }), turn({ turn: 3 })], stepCount: 3 })
+      store.set({ turns: [turn({ turn: 1 }), turn({ turn: 2 }), turn({ turn: 3 })], stepCount: 3, agents: [] })
     })
     positioned.mockRestore()
     // The page inserted 500px, so the offset follows it: the rows in view stay put
@@ -894,7 +896,7 @@ describe('older history', () => {
     })
     vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(() => layout.height)
     vi.spyOn(Element.prototype, 'scrollTop', 'set').mockImplementation((next: number) => { layout.top = next })
-    const store = mount({ turns: [turn({ turn: 2 }), turn({ turn: 3 })], stepCount: 2 }, loadOlder)
+    const store = mount({ turns: [turn({ turn: 2 }), turn({ turn: 3 })], stepCount: 2, agents: [] }, loadOlder)
     // The mount hand-off (opening at the newest row) refreshes the prototype getter,
     // so the scrollport pins its own position for the scroll that follows.
     const scroller = scrollRegion()
@@ -916,7 +918,7 @@ describe('older history', () => {
     await act(async () => {
       gate.resolve('prepared')
       await gate.promise
-      store.set({ turns: [turn({ turn: 1 }), turn({ turn: 2 }), turn({ turn: 3 })], stepCount: 3 })
+      store.set({ turns: [turn({ turn: 1 }), turn({ turn: 2 }), turn({ turn: 3 })], stepCount: 3, agents: [] })
     })
     rect.mockRestore()
     // Above the zone the page inserted 500px above the reader, and their own
@@ -934,9 +936,9 @@ describe('older history', () => {
     cleanup()
     vi.restoreAllMocks()
     const later = stubInitialScroll(900)
-    const store = mount({ turns: [], stepCount: 0 })
+    const store = mount({ turns: [], stepCount: 0, agents: [] })
     act(() => {
-      store.set({ turns: [turn({ turn: 1 })], stepCount: 1 })
+      store.set({ turns: [turn({ turn: 1 })], stepCount: 1, agents: [] })
     })
     expect(later.top).toBe(900)
   })
@@ -957,6 +959,7 @@ describe('turn rows', () => {
         retries: 2,
       })],
       stepCount: 0,
+      agents: [],
     })
 
     const headers = screen.getAllByRole('columnheader')
@@ -1016,6 +1019,7 @@ describe('turn rows', () => {
         turn({ turn: 5, running: true }),
       ],
       stepCount: 5,
+      agents: [],
     })
 
     const generating = cellsOf(rowWithPrefix(say('turn.label', { turn: 1 })))
@@ -1050,6 +1054,7 @@ describe('turn rows', () => {
         promptSender: 'hfai-deploy',
       })],
       stepCount: 0,
+      agents: [],
     })
     const cell = cellsOf(rowWithPrefix(say('turn.label', { turn: 1 })))[1] as HTMLTableCellElement
     expect(cell.textContent).toContain(`${say('trigger.team-message')} · hfai-deploy`)
@@ -1074,6 +1079,7 @@ describe('turn rows', () => {
         turn({ turn: 3, prompt: 'Team message from stack-rebase: P2 已合并', promptSource: 'team-message', promptSender: 'stack-rebase' }),
       ],
       stepCount: 3,
+      agents: [],
     })
     const first = cellsOf(rowWithPrefix(say('turn.label', { turn: 1 })))[1] as HTMLTableCellElement
     expect(first.textContent).toContain(say('trigger.agent-message'))
@@ -1097,6 +1103,7 @@ describe('turn rows', () => {
         toolOutput: 1_500,
       })],
       stepCount: 0,
+      agents: [],
     })
     const row = rowWithPrefix(say('turn.label', { turn: 1 }))
     const did = cellsOf(row)[2] as HTMLTableCellElement
@@ -1120,6 +1127,7 @@ describe('turn rows', () => {
     mount({
       turns: [turn({ tools: [tool('read', 1), tool('edit', 1), tool('write', 1)], toolOutput: 0 })],
       stepCount: 0,
+      agents: [],
     })
     const did = cellsOf(rowWithPrefix(say('turn.label', { turn: 1 })))[2] as HTMLTableCellElement
     expect(within(did).queryByText(say('did.more', { count: 1 }))).toBeNull()
@@ -1136,6 +1144,7 @@ describe('turn rows', () => {
         turn({ turn: 3, prompt: null }),
       ],
       stepCount: 3,
+      agents: [],
     })
     expect(cellsOf(rowWithPrefix(say('turn.label', { turn: 1 })))[1]?.textContent).toBe('plain question')
     const only = cellsOf(rowWithPrefix(say('turn.label', { turn: 2 })))[1] as HTMLTableCellElement
@@ -1154,6 +1163,7 @@ describe('turn rows', () => {
         promptSource: source,
       })),
       stepCount: sources.length,
+      agents: [],
     })
     const labels: Readonly<Record<string, string>> = {
       'agent-message': say('trigger.agent-message'),
@@ -1177,7 +1187,7 @@ describe('turn rows', () => {
 
     // A context-only trigger with no readable text still shows its badge alone.
     cleanup()
-    mount({ turns: [turn({ prompt: null, promptSource: 'time-context' })], stepCount: 0 })
+    mount({ turns: [turn({ prompt: null, promptSource: 'time-context' })], stepCount: 0, agents: [] })
     const bare = cellsOf(rowWithPrefix(say('turn.label', { turn: 1 })))[1] as HTMLTableCellElement
     expect(bare.textContent).toContain(say('trigger.context'))
     expect(bare.getAttribute('title')).toBe(say('trigger.context'))
@@ -1193,6 +1203,7 @@ describe('turn rows', () => {
         turn({ turn: 5, cacheHit: 0.15, cacheRead: 100, cacheWrite: 200, cacheContext: 2_000 }),
       ],
       stepCount: 5,
+      agents: [],
     })
     const full = cellsOf(rowWithPrefix(say('turn.label', { turn: 1 })))
     expect(full[5]?.getAttribute('title')).toBe(say('cache.detail', {
@@ -1233,6 +1244,7 @@ describe('turn rows', () => {
         }),
       ],
       stepCount: 4,
+      agents: [],
     })
     expect(screen.queryByText(say('totals.window'))).toBeNull()
     const totalsSwitch = screen.getByRole('switch', { name: say('table.showTotals') })
@@ -1285,7 +1297,7 @@ describe('turn rows', () => {
   })
 
   it('leaves the totals time blank when no turn wall was measured', () => {
-    mount({ turns: [turn({ turn: 1, wall: null, context: 500 })], stepCount: 0 })
+    mount({ turns: [turn({ turn: 1, wall: null, context: 500 })], stepCount: 0, agents: [] })
     fireEvent.click(screen.getByRole('switch', { name: say('table.showTotals') }))
     const label = screen.getByText(say('totals.window'))
     const row = label.closest('tr') as HTMLTableRowElement
@@ -1438,6 +1450,7 @@ describe('turn rows', () => {
         turn({ turn: 3, context: null, steps: [step({ step: 1, context: null })] }),
       ],
       stepCount: 6,
+      agents: [],
     })
     fireEvent.click(rowWithPrefix(say('turn.label', { turn: 1 })))
     const step2 = (): string => cellsOf(stepRow(2))[3]?.textContent ?? ''
@@ -1491,6 +1504,7 @@ describe('turn rows', () => {
         turn({ turn: 2, startTime: base, wall: 4_000 }),
       ],
       stepCount: 2,
+      agents: [],
     })
     const barWidth = (turnNumber: number): string => {
       const row = rowWithPrefix(say('turn.label', { turn: turnNumber }))
@@ -1524,6 +1538,7 @@ describe('turn rows', () => {
     mount({
       turns: [turn({ tool: 900, toolWall: 300, wall: 1_000, ttft: 100, model: 400 })],
       stepCount: 0,
+      agents: [],
     })
     const row = rowWithPrefix(say('turn.label', { turn: 1 }))
     expect(cellsOf(row)[9]?.textContent).toBe(formatMs(900))
@@ -1615,13 +1630,13 @@ describe('step rows', () => {
     expect(cellsOf(stepRow(1))[2]?.textContent).toBe(say('did.answer'))
 
     cleanup()
-    mount({ turns: [turn({ answer: 'turn answer text' })], stepCount: 0 })
+    mount({ turns: [turn({ answer: 'turn answer text' })], stepCount: 0, agents: [] })
     const turnDid = cellsOf(rowWithPrefix(say('turn.label', { turn: 1 })))[2] as HTMLTableCellElement
     expect(turnDid.textContent).toContain('turn answer text')
     expect(within(turnDid).getByTitle('turn answer text')).toBeTruthy()
 
     cleanup()
-    mount({ turns: [turn({ answer: ' ' })], stepCount: 0 })
+    mount({ turns: [turn({ answer: ' ' })], stepCount: 0, agents: [] })
     expect(cellsOf(rowWithPrefix(say('turn.label', { turn: 1 })))[2]?.textContent).toBe(say('did.answer'))
   })
 
@@ -1751,7 +1766,7 @@ describe('step rows', () => {
 
 describe('keyboard row controls', () => {
   it('toggles a turn from its focusable button and reports aria-expanded', () => {
-    mount({ turns: [turn({ turn: 1 }), turn({ turn: 2 })], stepCount: 2 })
+    mount({ turns: [turn({ turn: 1 }), turn({ turn: 2 })], stepCount: 2, agents: [] })
     const labels = (): string | null => screen
       .getByRole('button', { name: say('turn.toggle.aria', { turn: 2 }) })
       .getAttribute('aria-expanded')
@@ -1817,6 +1832,7 @@ describe('time cell', () => {
         turn({ turn: 2, wall: 0 }),
       ],
       stepCount: 2,
+      agents: [],
     })
     const missing = cellsOf(rowWithPrefix(say('turn.label', { turn: 1 })))
     expect(missing[10]?.textContent).toBe('—')
@@ -2207,6 +2223,7 @@ describe('step filters', () => {
     return {
       turns: [turn({ steps, tools: [tool('read', 2), tool('bash', 25)] })],
       stepCount: steps.length,
+      agents: [],
     }
   }
 
@@ -2267,6 +2284,7 @@ describe('live clock', () => {
     const store = mount({
       turns: [turn({ running: true, wall: null, startTime: BASE - 2_000 })],
       stepCount: 0,
+      agents: [],
     })
     expect(cellsOf(rowWithPrefix(say('turn.label', { turn: 1 })))[10]?.textContent)
       .toBe(`≥ ${formatMs(2_000)}`)
@@ -2279,7 +2297,7 @@ describe('live clock', () => {
       .toBe(`≥ ${formatMs(3_000)}`)
 
     act(() => {
-      store.set({ turns: [turn({ wall: 500 })], stepCount: 0 })
+      store.set({ turns: [turn({ wall: 500 })], stepCount: 0, agents: [] })
     })
     expect(cellsOf(rowWithPrefix(say('turn.label', { turn: 1 })))[10]?.textContent).toBe(formatMs(500))
     expect(vi.getTimerCount()).toBe(0)
@@ -2591,5 +2609,138 @@ describe('card layout hooks', () => {
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(panel.hasAttribute('data-open')).toBe(false)
+  })
+})
+
+describe('by agent grouping', () => {
+  /** One subagent row of the snapshot. */
+  function child(childId: string, overrides: Partial<StatsSubagentUsage> = {}): StatsSubagentUsage {
+    return {
+      key: `subagent:${childId}`,
+      kind: 'subagent',
+      childId,
+      name: null,
+      external: null,
+      requests: 1,
+      inputReported: 0,
+      outputReported: 0,
+      inputTokens: null,
+      outputTokens: null,
+      ...overrides,
+    }
+  }
+
+  const agents: StatsSnapshot['agents'] = [
+    {
+      key: 'route:deepseek', kind: 'route', provider: 'deepseek', model: 'deepseek-v4',
+      requests: 3, inputReported: 2, outputReported: 3, inputTokens: 12_000, outputTokens: 800,
+    },
+    {
+      key: 'route:codex', kind: 'route', provider: 'openai-codex', model: 'gpt-5.5',
+      requests: 1, inputReported: 0, outputReported: 0, inputTokens: null, outputTokens: null,
+    },
+    // The window's own catalog entry names it differently; the Session's catalog wins. Its runs reported
+    // {input 10, output 5} and {input 20}, so only its output sum is partial.
+    child('child-1', {
+      name: 'window name', external: true, requests: 2, inputReported: 2, outputReported: 1, inputTokens: 30, outputTokens: 5,
+    }),
+    // The window holds no catalog entry for this one, and its CLI reported nothing.
+    child('child-2', { requests: 2 }),
+    // A child run in process keeps its usage in its own Session.
+    child('child-3', { name: 'drafter', external: false }),
+    // Outside the Session's catalog and unnamed in the window: its Session id is the last resort.
+    child('child-4', { external: true, outputReported: 1, outputTokens: 9 }),
+  ]
+
+  /** The Session's catalog projection the view reads. */
+  function catalogProjection(key: string): unknown {
+    if (key !== 'subagentCatalog') return undefined
+    return [
+      { id: 'child-1', createdAt: 1, mode: 'external', label: 'review the diff', name: 'reviewer' },
+      { id: 'child-2', createdAt: 2, mode: 'external', label: 'scan', name: 'scanner' },
+      { id: 'child-3', createdAt: 3, mode: 'continuable', label: 'draft', name: 'drafter' },
+    ]
+  }
+
+  /** The panel's body rows, by their header cell. */
+  function agentRow(name: string): HTMLElement {
+    const header = within(screen.getByRole('region', { name: say('byAgent') })).getByRole('rowheader', { name: new RegExp(name) })
+    return header.closest('tr') as HTMLElement
+  }
+
+  it('cannot open while the window holds no model request or out-of-process subagent', () => {
+    mount({ turns: [turn({ turn: 1 })], stepCount: 0, agents: [child('child-3', { external: false })] })
+    const toggle = button(say('byAgent'))
+    expect(toggle.disabled).toBe(true)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(toggle)
+    expect(screen.queryByRole('region', { name: say('byAgent') })).toBeNull()
+  })
+
+  it('opens a labelled panel above the footer and says a count was not reported instead of showing zero', () => {
+    const store = mount({ turns: [turn({ turn: 1 })], stepCount: 0, agents }, undefined, undefined, catalogProjection)
+    const toggle = button(say('byAgent'))
+    expect(toggle.getAttribute('aria-controls')).toBeNull()
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    const panel = screen.getByRole('region', { name: say('byAgent') })
+    expect(toggle.getAttribute('aria-controls')).toBe(panel.id)
+    expect(within(panel).getByText(say('byAgent.note'))).toBeTruthy()
+    expect(within(panel).getAllByRole('columnheader').map(cell => cell.textContent)).toEqual([
+      say('agentColumn'), say('requestsColumn'), say('inputColumn'), say('outputColumn'),
+    ])
+    // The panel stays outside the scrollport, so the table's reading position is untouched.
+    expect(scrollRegion().contains(panel)).toBe(false)
+    expect(within(panel).getAllByRole('rowheader').map(cell => cell.querySelector(`.${css.agentLabel}`)?.textContent))
+      .toEqual(['deepseek-v4', 'gpt-5.5', 'reviewer', 'scanner', 'child-4'])
+
+    /** Each cell's partial note, or null when its sum covers every request. */
+    const notes = (row: HTMLElement): (string | null)[] =>
+      [...row.querySelectorAll('td')].map(cell => cell.querySelector(`.${css.agentPartial}`)?.textContent ?? null)
+
+    // A sum that covers only the requests that reported it says, in its own cell, how many did.
+    const route = agentRow('deepseek-v4')
+    expect(route.textContent).toContain('deepseek')
+    expect([...route.querySelectorAll('td')].map(cell => cell.firstChild?.textContent))
+      .toEqual(['3', formatTokens(12_000), formatTokens(800)])
+    expect(notes(route)).toEqual([null, say('byAgent.partial', { reported: 2, total: 3 }), null])
+
+    // A model route has no CLI, so its missing counts do not blame one.
+    const silentRoute = [...agentRow('gpt-5.5').querySelectorAll('td')]
+    expect(silentRoute.map(cell => cell.textContent)).toEqual(['1', say('noUsage')])
+    expect(silentRoute[1]?.colSpan).toBe(2)
+    expect(agentRow('gpt-5.5').textContent).not.toContain(say('notReported'))
+
+    // Input reported by both runs, output by one: only the output cell is partial.
+    const partial = agentRow('reviewer')
+    expect(partial.textContent).toContain(say('byAgent.subagent'))
+    expect([...partial.querySelectorAll('td')].map(cell => cell.firstChild?.textContent)).toEqual(['2', formatTokens(30), formatTokens(5)])
+    expect(notes(partial)).toEqual([null, null, say('byAgent.partial', { reported: 1, total: 2 })])
+    // A separator hidden from view keeps the number and the note apart in copied text and for screen readers.
+    const output = partial.querySelectorAll('td')[2]!
+    expect(output.textContent).toBe(`${formatTokens(5)}, ${say('byAgent.partial', { reported: 1, total: 2 })}`)
+    expect(output.querySelector(`.${css.visuallyHidden}`)?.textContent).toBe(', ')
+
+    // An out-of-process child whose CLI reported nothing stays listed.
+    const missing = [...agentRow('scanner').querySelectorAll('td')]
+    expect(missing.map(cell => cell.textContent)).toEqual(['2', say('notReported')])
+    expect(missing[1]?.colSpan).toBe(2)
+    expect(notes(agentRow('scanner'))).toEqual([null, null])
+
+    // Its one run reported output only: the output sum is complete and the input says it was not reported.
+    const complete = agentRow('child-4')
+    expect(notes(complete)).toEqual([null, null, null])
+    expect([...complete.querySelectorAll('td')].map(cell => cell.textContent)).toEqual(['1', say('notReported'), formatTokens(9)])
+    expect(within(panel).queryByText('0')).toBeNull()
+
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('region', { name: say('byAgent') })).toBeNull()
+
+    // A window that loses every row closes the panel rather than showing an empty table.
+    fireEvent.click(toggle)
+    act(() => { store.set({ turns: [turn({ turn: 1 })], stepCount: 0, agents: [] }) })
+    expect(screen.queryByRole('region', { name: say('byAgent') })).toBeNull()
+    expect(button(say('byAgent')).getAttribute('aria-expanded')).toBe('false')
   })
 })

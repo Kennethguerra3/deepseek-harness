@@ -20,7 +20,7 @@ import {
   type SubagentStopReason,
 } from '@deepseek-ai/dsh-subagent'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
-import { AntigravityEvents, type AntigravityOutputLimits } from './events.ts'
+import { AntigravityEvents, type AntigravityOutputLimits, type AntigravityResult } from './events.ts'
 import { AntigravityError, AntigravityRunError } from './failure.ts'
 import { READ_ONLY_SETTINGS } from './read-only.ts'
 
@@ -141,12 +141,16 @@ async function withExitFacts(error: unknown, child: SubprocessHandle, graceMs: n
 }
 
 /** The run's result for a turn the CLI ended. */
-function answerOf(result: { status: string; response: string; error: string | undefined }): SubagentResult {
+function answerOf(result: AntigravityResult): SubagentResult {
   if (result.status !== SUCCESS) {
     throw new AntigravityRunError({ stage: 'turn', category: 'product-error', status: result.status }, result.error)
   }
   if (result.response.trim().length === 0) throw new AntigravityRunError({ stage: 'turn', category: 'invalid-result' })
-  return { output: [{ type: 'text', text: result.response }], stopReason: 'completed' }
+  return {
+    output: [{ type: 'text', text: result.response }],
+    stopReason: 'completed',
+    ...result.usage === undefined ? {} : { usage: result.usage },
+  }
 }
 
 /**
@@ -234,6 +238,7 @@ export async function startAntigravityRun(request: SubagentStartRequest, spec: A
       return text.length === 0 ? [] : [{ type: 'text', text }]
     },
     collectDiagnostic: () => diagnostic,
+    collectUsage: () => events.usage(),
     cancelled: () => cancelled,
     onError: spec.onError,
     signal: request.signal,

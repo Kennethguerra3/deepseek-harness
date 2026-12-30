@@ -108,6 +108,8 @@ Google's [terms](https://antigravity.google/terms) permit running the unmodified
 
 A run starts `agy --input-format stream-json --output-format stream-json --disable-slash-commands --no-server`, plus `--model=<slug>` when configured, and either `--mode=<mode>` or the read-only `--settings=<JSON>`. The task is one JSON line on standard input, which then closes. `--no-server` keeps the agent inside the process dsh owns instead of a shared server that would outlive the run. The run is published at the CLI's `init` event, once its permission mode is accepted, and settles at its `result` event.
 
+The `result` event's `usage` gives the run's token counts. The provider copies `input_tokens` and `output_tokens` into the result's `usage` when they are non-negative integers and drops any it cannot read; `input_tokens` excludes the `cache_read_tokens` the CLI reports separately, and thinking tokens are not copied. A failed or cancelled turn keeps the counts its `result` event carried. A run whose `result` has no readable count returns no `usage`.
+
 </details>
 
 -----
@@ -142,7 +144,7 @@ Independent of the parent request cache.
 
 #### What the model sees
 
-Through `dsh-tool-subagent`, the parent model receives the child's name, then the answer or a failure notice with its stop reason and safe diagnostic, after the [sign-in text](../agent-accounts/README.md#model-experience) when the CLI is signed out. A failed or cancelled run also returns the text of the agent's latest message. Tool activity, stderr, usage, and the CLI's own error text are not copied.
+Through `dsh-tool-subagent`, the parent model receives the child's name, then the answer or a failure notice with its stop reason and safe diagnostic, after the [sign-in text](../agent-accounts/README.md#model-experience) when the CLI is signed out. A failed or cancelled run also returns the text of the agent's latest message. Tool activity, stderr, and the CLI's own error text are not copied; the reported token counts reach the parent's log as notice metadata the model does not see.
 
 #### Token effect
 

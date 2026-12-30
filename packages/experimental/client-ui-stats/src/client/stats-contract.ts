@@ -21,6 +21,12 @@ export interface StatsUsage {
   readonly cacheWriteTokens?: number
 }
 
+/** Provider route and model that one settled assistant message names. */
+export interface StatsRoute {
+  readonly provider: string
+  readonly model: string
+}
+
 /** One recorded tool call of a step, including its result size and preview. */
 export interface StatsCall {
   readonly callId: string
@@ -65,6 +71,8 @@ export interface StatsStepState {
   readonly firstTokenTime: number | null
   readonly messageTime: number | null
   readonly usage: StatsUsage | null
+  /** Route of the settled assistant message; null until the step settles one. */
+  readonly route: StatsRoute | null
   readonly interrupted: boolean
   readonly toolPairs: number
   readonly toolMs: number
@@ -134,6 +142,8 @@ export interface StatsStepMetrics {
   readonly interrupted: boolean
   readonly aborted: boolean
   readonly ttftPending?: number
+  /** Route of the settled assistant message; absent or null when the step settled none. */
+  readonly route?: StatsRoute | null
   readonly mark?: 'prompt' | 'end' | null
   readonly prompt?: string | null
   readonly images?: readonly ImageAttachmentRef[]
@@ -263,6 +273,99 @@ export interface StatsCompactionState {
   readonly checkpointSeq: number | null
 }
 
+/**
+ * What the parent's log records about one child: its catalog entry and the settlement notices of its runs. Token
+ * counts are summed over the notices that carry them and stay null while none does; a missing count is never zero.
+ */
+export interface StatsSubagentState {
+  readonly childId: string
+  /** Agent name from the parent's catalog entry, or null; the task label is never read. */
+  readonly catalogName: string | null
+  /** Whether the catalog entry records an out-of-process execution; null without an entry or with an unknown mode. */
+  readonly external: boolean | null
+  /** Settlement notices of the child. */
+  readonly runs: number
+  /** Settlement notices that carried a usable input count. */
+  readonly inputRuns: number
+  /** Settlement notices that carried a usable output count. */
+  readonly outputRuns: number
+  readonly inputTokens: number | null
+  readonly outputTokens: number | null
+}
+
+/** Runs of one subagent that settled in the window and the token counts its process reported for them. */
+export interface StatsSubagentRuns {
+  readonly childId: string
+  /**
+   * Agent name from the child's catalog entry, or null when the entry has none or the window does not hold it; the
+   * task label is never read.
+   */
+  readonly name: string | null
+  /** Whether the window's catalog entry records an out-of-process execution; null without one or with an unknown mode. */
+  readonly external: boolean | null
+  /** Runs that settled in the window. */
+  readonly runs: number
+  /** Runs whose notice carried a usable input count. */
+  readonly inputRuns: number
+  /** Runs whose notice carried a usable output count. */
+  readonly outputRuns: number
+  /** Input tokens summed over the runs that reported them, counted as the child's own CLI counts them. */
+  readonly inputTokens: number | null
+  readonly outputTokens: number | null
+}
+
+/** Request and token counts shared by every By agent row. */
+export interface StatsAgentCounts {
+  /** Row identity, unique within the snapshot. */
+  readonly key: string
+  /** Settled model requests of a route, or settled runs of a subagent. */
+  readonly requests: number
+  /** Requests that reported an input count; between zero and {@link requests}, the input sum is partial. */
+  readonly inputReported: number
+  /** Requests that reported an output count; between zero and {@link requests}, the output sum is partial. */
+  readonly outputReported: number
+  /**
+   * Input tokens summed over the requests that reported them, null when none did. A route counts its whole prompt,
+   * cache reads and writes included; a subagent's CLI decides whether cached tokens count.
+   */
+  readonly inputTokens: number | null
+  /** Output tokens summed over the requests that reported them, null when none did. */
+  readonly outputTokens: number | null
+}
+
+/** The model requests of one provider/model route in the window. */
+export interface StatsRouteUsage extends StatsAgentCounts {
+  readonly kind: 'route'
+  readonly provider: string
+  readonly model: string
+}
+
+/**
+ * The settled runs of one subagent as the window's facts know it. The view resolves its name and mode with the
+ * Session's catalog projection, which also covers entries outside the window.
+ */
+export interface StatsSubagentUsage extends StatsAgentCounts {
+  readonly kind: 'subagent'
+  /** The child's Session id, which every settlement notice records. */
+  readonly childId: string
+  /** Agent name from a catalog entry in the window, or null; the task label is never read. */
+  readonly name: string | null
+  /** Whether a catalog entry in the window records an out-of-process execution; null without one or for an unknown mode. */
+  readonly external: boolean | null
+}
+
+/** One row of the By agent grouping as the snapshot builds it: a model route, or a subagent. */
+export type StatsAgentUsage = StatsRouteUsage | StatsSubagentUsage
+
+/** One row the By agent panel shows, with its name resolved. */
+export interface StatsAgentRow extends StatsAgentCounts {
+  readonly kind: 'route' | 'subagent'
+  /** Model of a route, or the subagent's name. */
+  readonly name: string
+  /** Provider of a route; null for a subagent. */
+  readonly provider: string | null
+}
+
 /** One published node: a step's metrics or a turn-level marker. */
 export type StatsContribution =
   | { readonly kind: 'step'; readonly metrics: StatsStepMetrics }
@@ -298,6 +401,11 @@ export type StatsContribution =
     readonly closeKind: string | null
     readonly endTime: number | null
   }
+  | {
+    /** One out-of-process child's settled runs; it belongs to no turn row. */
+    readonly kind: 'subagent'
+    readonly runs: StatsSubagentRuns
+  }
 
 /** View node carried from the Definitions into the target builder. */
 export interface StatsViewNode extends ConversationViewNode {
@@ -310,6 +418,8 @@ export interface StatsViewNode extends ConversationViewNode {
 export interface StatsSnapshot {
   readonly turns: readonly StatsTurnMetrics[]
   readonly stepCount: number
+  /** The window's model routes, then its out-of-process subagents, with the token counts each reported. */
+  readonly agents: readonly StatsAgentUsage[]
 }
 
 declare module '@deepseek-ai/dsh-client-ui-conversation/client' {

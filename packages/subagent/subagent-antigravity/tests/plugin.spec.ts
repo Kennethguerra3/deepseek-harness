@@ -9,27 +9,14 @@ import { ScriptedSubprocess, type ScriptedReply } from '../../agent-accounts/tes
 import { externalTestParent } from '../../subagent/tests/external-activation-helpers.ts'
 import { mountWorkingDirectoryFixture } from '../../subagent/tests/working-directory-fixture.ts'
 import { AntigravityRunError } from '../src/failure.ts'
-import { ANTIGRAVITY_STATUS_ARGS, AntigravityAccount, readAntigravityStatus } from '../src/account.ts'
+import { ANTIGRAVITY_STATUS_ARGS } from '@deepseek-ai/dsh-agent-accounts/antigravity'
+import { AntigravityAccount } from '../src/account.ts'
 import * as antigravity from '../src/index.ts'
 import { headlessArguments } from '../src/run.ts'
 import { INIT, result, ScriptedCli } from './scripted-cli.ts'
 
 const SIGNED_IN: ScriptedReply = { stdout: 'Signed in as someone@example.com (Google OAuth).\n', exitCode: 0 }
 const SIGNED_OUT: ScriptedReply = { stderr: "not signed in; run 'agy login' to sign in\n", exitCode: 1 }
-
-describe('readAntigravityStatus', () => {
-  it('classifies a sign-in without any account detail', () => {
-    expect(readAntigravityStatus({ stdout: SIGNED_IN.stdout!, stderr: '', exitCode: 0 })).toEqual({ state: 'signed-in', method: 'subscription' })
-    expect(readAntigravityStatus({ stdout: 'Signed in as a@b.c (Workforce).\n', stderr: '', exitCode: 0 })).toEqual({ state: 'signed-in' })
-    expect(readAntigravityStatus({ stdout: '', stderr: SIGNED_OUT.stderr!, exitCode: 1 })).toEqual({ state: 'signed-out' })
-  })
-
-  it('reads anything it does not recognize as unknown', () => {
-    for (const [stdout, exitCode] of [['Signed in as a@b.c (Google OAuth).', 1], ['not signed in', 0], ['', 0], ['', 1], ['not signed in', null]] as const) {
-      expect(readAntigravityStatus({ stdout, stderr: '', exitCode })).toEqual({ state: 'unknown' })
-    }
-  })
-})
 
 describe('AntigravityAccount', () => {
   const { signal } = new AbortController()

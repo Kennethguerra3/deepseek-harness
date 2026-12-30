@@ -973,6 +973,7 @@
   display: flex;
   flex: none;
   align-items: center;
+  gap: 8px;
 }
 
 /* The display-switch disclosure exists only in the narrow layout. */
@@ -1050,6 +1051,89 @@
   color: var(--dsw-alias-label-secondary);
   cursor: default;
   font-size: 12px;
+}
+
+/* By agent grouping: a bounded panel between the scrollport and the footer, so
+   opening it shortens the scrollport instead of moving the rows being read. It
+   has its own table and classes, because the card layout restyles `.table`. */
+.agents {
+  position: relative;
+  flex: none;
+  max-height: 40%;
+  overflow-y: auto;
+  margin: 8px 20px 0;
+  padding-top: 8px;
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
+}
+
+.agentsNote {
+  margin: 0 0 6px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.agentTable {
+  width: 100%;
+  border-collapse: collapse;
+  border-spacing: 0;
+  font: var(--dsw-font-xxs-12);
+  font-variant-numeric: tabular-nums;
+}
+
+.agentHead {
+  padding: 4px 8px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  color: var(--dsw-alias-label-tertiary);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.agentName,
+.agentNumber,
+.agentMissing {
+  padding: 6px 8px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
+  text-align: left;
+  vertical-align: baseline;
+}
+
+.agentName {
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.agentLabel {
+  color: var(--dsw-alias-label-primary);
+}
+
+.agentMeta {
+  margin-left: 6px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* A partial sum's note sits on its own line under the number and wraps when the panel is narrow. */
+.agentPartial {
+  display: block;
+  white-space: normal;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.agentNumber {
+  white-space: nowrap;
+}
+
+/* Present for copied text and screen readers, absent from the layout. */
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.agentMissing {
+  color: var(--dsw-alias-label-secondary);
 }
 
 /* Responsive layouts are chosen by the width this view actually receives:
@@ -1291,6 +1375,10 @@
     margin: 8px 12px 0;
     column-gap: 8px;
     row-gap: 6px;
+  }
+
+  .agents {
+    margin: 8px 12px 0;
   }
 
   /* Expand all stays on the bar; the display switches open in place below it. */

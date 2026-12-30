@@ -75,6 +75,7 @@ export type {
   ResolvedSubagentStartRequest,
   SubagentStopReason,
   SubagentStopReasonMap,
+  SubagentUsage,
 } from './types.ts'
 export {
   foldSubagentDescriptor,

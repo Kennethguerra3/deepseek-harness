@@ -8,6 +8,7 @@
 import { StringDecoder } from 'node:string_decoder'
 import type { Readable } from 'node:stream'
 import { z } from 'zod'
+import type { SubagentUsage } from '@deepseek-ai/dsh-subagent'
 import { AntigravityRunError, type AntigravityFailureFacts } from './failure.ts'
 import { forbiddenToolUse, toolStep } from './read-only.ts'
 
@@ -20,8 +21,28 @@ const stepUpdate = z.object({ step_update: z.object({ step_type: z.string(), tex
 const readOnlyStep = z.object({ step_update: toolStep })
 const textStep = z.object({ step_update: z.object({ step_index: z.number() }) })
 const runResult = z.object({
-  result: z.object({ status: z.string(), response: z.string().optional(), error: z.string().optional() }),
+  result: z.object({
+    status: z.string(), response: z.string().optional(), error: z.string().optional(), usage: z.unknown().optional(),
+  }),
 })
+/** Token counts of a `result` event; a count that is not a number is left out and does not fail the run. */
+const resultUsage = z.object({ input_tokens: z.unknown().optional(), output_tokens: z.unknown().optional() })
+
+/**
+ * The counts of a result's `usage` that are numbers. Settlement keeps only the ones that are token counts.
+ * @param usage - the `usage` of a `result` event, in any shape.
+ * @returns the numeric input and output counts, or undefined when neither is a number.
+ */
+function numericUsage(usage: unknown): SubagentUsage | undefined {
+  const parsed = resultUsage.safeParse(usage)
+  if (!parsed.success) return undefined
+  const { input_tokens: inputTokens, output_tokens: outputTokens } = parsed.data
+  const counts: SubagentUsage = {
+    ...typeof inputTokens === 'number' ? { inputTokens } : {},
+    ...typeof outputTokens === 'number' ? { outputTokens } : {},
+  }
+  return Object.keys(counts).length === 0 ? undefined : counts
+}
 
 /** The end of a turn as the CLI reported it. */
 export interface AntigravityResult {
@@ -31,6 +52,12 @@ export interface AntigravityResult {
   readonly response: string
   /** The CLI's own error text, which can name local paths and accounts; for the Host log only. */
   readonly error: string | undefined
+  /**
+   * The turn's numeric token counts from the result's `usage`, undefined when it has none; settlement keeps the ones
+   * that are token counts. `input_tokens` leaves out the prompt tokens read from cache, which the CLI reports as
+   * `cache_read_tokens`.
+   */
+  readonly usage: SubagentUsage | undefined
 }
 
 /** How much of a run's output the reader holds at once, in UTF-16 code units. */
@@ -46,6 +73,7 @@ export class AntigravityEvents {
   private readonly lines: AsyncGenerator<string, void>
   private stage: AntigravityFailureFacts['stage'] = 'initialize'
   private answer = { step: -1, text: '' }
+  private reported: SubagentUsage | undefined
 
   /**
    * @param stdout - standard output of the CLI process.
@@ -62,6 +90,14 @@ export class AntigravityEvents {
    */
   text(): string {
     return this.answer.text
+  }
+
+  /**
+   * Numeric token counts of the result the reader read, successful or not.
+   * @returns the counts, or undefined before the result and when it reported no numeric count.
+   */
+  usage(): SubagentUsage | undefined {
+    return this.reported
   }
 
   /**
@@ -152,8 +188,9 @@ export class AntigravityEvents {
   }
 
   private resultOf(json: unknown): AntigravityResult {
-    const { status, response, error } = this.parse(runResult, json).result
-    return { status, response: response ?? '', error }
+    const { status, response, error, usage } = this.parse(runResult, json).result
+    this.reported = numericUsage(usage)
+    return { status, response: response ?? '', error, usage: this.reported }
   }
 
   private collect(json: unknown): void {

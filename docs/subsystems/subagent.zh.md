@@ -195,6 +195,11 @@ interface SubagentSettledMessageSource {
   readonly summary: string
   /** Exact execution stop reason; absent on historical notices. Writers always include it. */
   readonly stopReason?: SubagentResult['stopReason']
+  /**
+   * Token counts the child's process reported for the run, copied from {@link SubagentResult.usage}; absent when it
+   * reported none and on historical notices. Not model-visible.
+   */
+  readonly usage?: SubagentUsage
   /** Session id of the child that settled. */
   readonly senderSessionId: SessionId
 }
@@ -243,7 +248,7 @@ interface SubagentSelectModelReceipt {
 
 ## 结果与后端句柄
 
-SubagentResult 供程序消费方读取。activation 注册表保留外部后端句柄，直到释放完成。清理失败不会覆盖已捕获的执行结果：activation 结果与父级通知保留该结果，dispose 拒绝，而在线 subagent/end 事件报告 error。后端提供的诊断必须满足下述安全信息要求。
+SubagentResult 供程序消费方读取。activation 注册表保留外部后端句柄，直到释放完成。清理失败不会覆盖已捕获的执行结果：activation 结果与父级通知保留该结果，dispose 拒绝，而在线 subagent/end 事件报告 error。后端提供的诊断必须满足下述安全信息要求。进程外结果还可携带 `usage`，即子进程报告的词数；父级交付的结束通知把它复制为模型看不到的元数据。
 
 ```ts type-equiv
 /**
@@ -267,6 +272,25 @@ interface SubagentResult {
   readonly diagnostic?: string
   /** Why the run ended. A non-`completed` reason means `output` may be partial. */
   readonly stopReason: SubagentStopReason
+  /**
+   * Token counts the child's process reported for the run, at least one of them; absent when it reported none.
+   * Out-of-process providers fill it; an in-process child records its own usage in its own Session.
+   */
+  readonly usage?: SubagentUsage
+}
+```
+
+```ts type-equiv
+/**
+ * Token counts that an out-of-process child reported for one run, copied as its own protocol states them. A count is
+ * present only when the child reported it; a provider never fills a missing count with zero. The child's protocol
+ * decides whether `inputTokens` includes cached prompt tokens, so counts from different products are not comparable.
+ */
+interface SubagentUsage {
+  /** Prompt tokens the child reported for the run. */
+  readonly inputTokens?: number
+  /** Output tokens the child reported for the run. */
+  readonly outputTokens?: number
 }
 ```
 
@@ -422,20 +446,46 @@ Holds the registered agent CLIs, checks their sign-in status, and serves it to S
 register(provider: AgentCliAccountProvider): AgentCliAccountHandle
 
 /**
- * Read every registered CLI. A status newer than `statusTtlMs` answers at once; the others run their status command,
- * all concurrently, and a check already running or queued for a CLI is joined.
- * @returns the CLIs in registration order with their status.
+ * Register a CLI from the catalog of known agent CLIs until the returned disposer runs. The caller wraps the disposal
+ * in its own effect. The candidate is listed while no registration from {@link register} has its `product`; those
+ * registrations then take its place in {@link list} and carry its activations.
+ * @param candidate - the CLI's id, product, sign-in guidance, status command and parser, and activations.
+ * @returns the disposer that withdraws the candidate; idempotent.
+ * @throws `AgentAccountError` with `AGENT_ACCOUNT_DUPLICATE` when another registration holds the id, or another
+ *   candidate the product.
+ */
+registerCandidate(candidate: AgentCliCandidate): () => void
+
+/**
+ * Read every listed CLI: each registration from {@link register}, and each candidate whose product no such
+ * registration has. A status newer than `statusTtlMs` answers at once; the others run their status command, all
+ * concurrently, and a check already running or queued for a CLI is joined. A hidden candidate runs nothing.
+ * @returns the CLIs in registration order with their status, except that the registrations of a product that has a
+ *   candidate take the candidate's place.
  */
 @Remote async list(): Promise<AgentAccountsView>
 
 /**
  * Run one CLI's status command again. A check that started before this call does not answer it: while one runs, at
- * most one more is queued behind it, and every refresh that arrives meanwhile joins the queued one.
+ * most one more is queued behind it, and every refresh that arrives meanwhile joins the queued one. A hidden candidate
+ * is checked as well.
  * @param id - the registered CLI.
  * @returns the CLI with the new status.
  * @throws `AgentAccountError` with `AGENT_ACCOUNT_NOT_FOUND` when no CLI is registered as `id`.
  */
 @Remote async refresh(id: AgentCliId): Promise<AgentAccountEntry>
+
+/**
+ * Run the usage command that the entry of `id` shows the limits of: its own, or its product's candidate's. It runs only
+ * while the entry's status, as {@link list} reads it, is `signed-in`, so a signed-out CLI is not asked; a command
+ * already running is joined. Only this method runs a usage command; nothing runs it on a schedule.
+ * @param id - the registered CLI.
+ * @returns the CLI with its new usage limits, and its status as {@link list} reads it.
+ * @throws `AgentAccountError` with `AGENT_ACCOUNT_NOT_FOUND` when no CLI is registered as `id`,
+ *   `AGENT_ACCOUNT_NO_QUOTA_COMMAND` when its entry shows no usage command, or `AGENT_ACCOUNT_QUOTA_NEEDS_SIGN_IN` when
+ *   its status is not `signed-in`.
+ */
+@Remote async refreshQuota(id: AgentCliId): Promise<AgentAccountEntry>
 ```
 
 Source: [`packages/subagent/agent-accounts/src/index.ts`](../../packages/subagent/agent-accounts/src/index.ts)

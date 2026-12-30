@@ -10,6 +10,8 @@ import { aggregateTotals, turnContext, type ContextMode } from './stats-aggregat
 import { isNumber } from './stats-usage.ts'
 import { totalsFromProjections } from './stats-totals.ts'
 import type { StatsPreferences } from './stats-preferences-contract.ts'
+import { AgentUsagePanel } from './StatsAgents.tsx'
+import { resolveAgentRows } from './stats-subagent.ts'
 import css from './stats.module.css'
 import {
   COLUMNS, EMPTY_STEP_VIEW, LOAD_OLDER_THRESHOLD, TableButton, TotalsRow, createViewState, cx, defaultTurnOpen,
@@ -18,6 +20,9 @@ import {
 } from './StatsTable.tsx'
 
 export type { StatsViewInjected, StatsViewProps }
+
+/** Element id of the By agent panel its footer toggle controls. */
+const AGENTS_ID = 'stats-agents'
 
 /** Scroll metrics captured before an older page loads, applied once its turns commit. */
 interface PendingPrepend {
@@ -140,6 +145,8 @@ export function StatsView(props: StatsViewProps): ReactElement {
   const [now, setNow] = useState(() => Date.now())
   /** Narrow-layout disclosure of the display switches; desktop shows them inline. */
   const [optionsOpen, setOptionsOpen] = useState(false)
+  /** The By agent panel, opened from the footer above the table's own controls. */
+  const [agentsOpen, setAgentsOpen] = useState(false)
   const [exhausted, setExhausted] = useState(false)
   /** Table height reached while filling a short table, so an empty page ends the fill. */
   const filled = useRef(0)
@@ -154,6 +161,10 @@ export function StatsView(props: StatsViewProps): ReactElement {
   const pendingPrepend = useRef<PendingPrepend | null>(null)
   const initialized = useRef(false)
   const turns = snapshot.turns
+  // The Session's catalog names each child and tells local runs apart, also for entries outside the window.
+  const subagentCatalog = useProjection('subagentCatalog')
+  const agents = resolveAgentRows(snapshot.agents, subagentCatalog)
+  const agentsShown = agentsOpen && agents.length > 0
   const firstTurn = turns[0]?.turn ?? null
   const latestTurn = turns.at(-1)?.turn ?? null
   const isTurnOpen = (turnNumber: number): boolean =>
@@ -419,6 +430,8 @@ export function StatsView(props: StatsViewProps): ReactElement {
           </table>
         )}
       </div>
+      {/* Outside the scrollport, so opening it never moves the reading position the table keeps while paging. */}
+      {agentsShown ? <AgentUsagePanel id={AGENTS_ID} agents={agents} t={t} /> : null}
       <div className={css.toolbar}>
         <button
           type="button"
@@ -476,6 +489,16 @@ export function StatsView(props: StatsViewProps): ReactElement {
           </div>
         </div>
         <div className={css.actions}>
+          <button
+            type="button"
+            className={agents.length > 0 ? css.button : css.buttonOff}
+            disabled={agents.length === 0}
+            aria-expanded={agentsShown}
+            aria-controls={agentsShown ? AGENTS_ID : undefined}
+            onClick={() => { setAgentsOpen(open => !open) }}
+          >
+            {t('byAgent')}
+          </button>
           <TableButton
             caption={allOpen ? t('collapse.all') : t('expand.all')}
             enabled={turns.length > 0}

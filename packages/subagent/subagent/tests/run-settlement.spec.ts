@@ -76,4 +76,84 @@ describe('outcome mapping helpers', () => {
       stopReason: 'aborted',
     })
   })
+
+  it('keeps the usage a provider returned, or its snapshot when cancellation or failure settles the run', async () => {
+    const controller = new AbortController()
+    const base = { collectOutput: () => [], signal: controller.signal, onAbort: () => {} }
+    const usage = { inputTokens: 120, outputTokens: 7 }
+    const completed = await settleRunResult({
+      ...base,
+      attempt: () => Promise.resolve({ output: [], stopReason: 'completed', usage }),
+      collectUsage: () => ({ inputTokens: 1 }),
+      cancelled: () => false,
+    })
+    expect(completed).toEqual({ output: [], stopReason: 'completed', usage })
+
+    const cancelledAfterAttempt = await settleRunResult({
+      ...base,
+      attempt: () => Promise.resolve({ output: [], stopReason: 'completed', usage }),
+      collectUsage: () => ({ inputTokens: 1 }),
+      cancelled: () => true,
+    })
+    expect(cancelledAfterAttempt).toEqual({ output: [], stopReason: 'aborted', usage })
+
+    const cancelledWithSnapshot = await settleRunResult({
+      ...base,
+      attempt: () => Promise.reject(new Error('cancelled')),
+      collectUsage: () => ({ outputTokens: 3 }),
+      cancelled: () => true,
+    })
+    expect(cancelledWithSnapshot).toEqual({ output: [], stopReason: 'aborted', usage: { outputTokens: 3 } })
+
+    const failed = await settleRunResult({
+      ...base,
+      attempt: () => Promise.reject(new Error('provider failed')),
+      collectUsage: () => ({ inputTokens: 9, outputTokens: 0 }),
+      cancelled: () => false,
+    })
+    expect(failed).toEqual({ output: [], stopReason: 'error', usage: { inputTokens: 9, outputTokens: 0 } })
+
+    const failedWithoutUsage = await settleRunResult({
+      ...base,
+      attempt: () => Promise.reject(new Error('provider failed')),
+      collectUsage: () => undefined,
+      cancelled: () => false,
+    })
+    expect(failedWithoutUsage).toEqual({ output: [], stopReason: 'error' })
+  })
+
+  it('validates the usage of every path, so a provider only copies the numbers its child gave', async () => {
+    const controller = new AbortController()
+    const base = { collectOutput: () => [], signal: controller.signal, onAbort: () => {} }
+    const completed = await settleRunResult({
+      ...base,
+      attempt: () => Promise.resolve({ output: [], stopReason: 'completed', usage: { inputTokens: -1, outputTokens: 4 } }),
+      cancelled: () => false,
+    })
+    expect(completed).toEqual({ output: [], stopReason: 'completed', usage: { outputTokens: 4 } })
+
+    const unusable = await settleRunResult({
+      ...base,
+      attempt: () => Promise.resolve({ output: [], stopReason: 'max-tokens', usage: { inputTokens: 1.5, outputTokens: Number.NaN } }),
+      cancelled: () => false,
+    })
+    expect(unusable).toEqual({ output: [], stopReason: 'max-tokens' })
+
+    // An unusable returned usage falls back to the snapshot when cancellation wins.
+    const cancelled = await settleRunResult({
+      ...base,
+      attempt: () => Promise.resolve({ output: [], stopReason: 'completed', usage: { inputTokens: Number.MAX_SAFE_INTEGER + 2 } }),
+      collectUsage: () => ({ inputTokens: 12, outputTokens: -2 }),
+      cancelled: () => true,
+    })
+    expect(cancelled).toEqual({ output: [], stopReason: 'aborted', usage: { inputTokens: 12 } })
+
+    const failed = await settleRunResult({
+      ...base,
+      attempt: () => Promise.reject(new Error('provider failed')),
+      collectUsage: () => ({ outputTokens: -1 }),
+      cancelled: () => false,
+    })
+    expect(failed).toEqual({ output: [], stopReason: 'error' })
+  })
 })

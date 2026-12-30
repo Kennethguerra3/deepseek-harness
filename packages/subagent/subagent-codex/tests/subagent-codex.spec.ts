@@ -331,6 +331,17 @@ function turnCompleted(
   }
 }
 
+function tokenUsage(
+  total: unknown,
+  threadId: unknown = 'thread-1',
+  turnId = 'turn-1',
+): JsonObject {
+  return {
+    method: 'thread/tokenUsage/updated',
+    params: { threadId, turnId, tokenUsage: { total, last: total, modelContextWindow: 272_000 } },
+  }
+}
+
 function expectedFailureDiagnostic(
   stage: 'initialize' | 'thread-start' | 'turn-start' | 'turn' | 'process' | 'teardown',
   category: string,
@@ -1486,6 +1497,64 @@ describe('CodexAppServerWire', () => {
     wire.close()
   })
 
+  it('keeps the latest numeric usage of its own thread and never fails the run on unreadable usage', async () => {
+    const { child, wire } = await initializeWire()
+    const total = (input: unknown, output: unknown): JsonObject => ({
+      totalTokens: 1, inputTokens: input, cachedInputTokens: 0, outputTokens: output, reasoningOutputTokens: 0,
+    })
+    expect(wire.collectUsage()).toBeUndefined()
+    const result = wire.runTurn(['task'], new AbortController().signal)
+    const turnStart = await child.peer.nextMethod('turn/start')
+    // A first notification without one valid count records nothing.
+    child.peer.send(tokenUsage(total('many', -1)))
+    await nextTask()
+    expect(wire.collectUsage()).toBeUndefined()
+    // A count reported before the turn/start answer belongs to the run's own ephemeral thread.
+    child.peer.send(tokenUsage(total(100, 5)))
+    await nextTask()
+    expect(wire.collectUsage()).toEqual({ inputTokens: 100, outputTokens: 5 })
+    child.peer.respond(turnStart, { turn: { id: 'turn-1' } })
+    await nextTask()
+    child.peer.send(
+      tokenUsage(total(9_000, 900), 'thread-2'),
+      { method: 'thread/tokenUsage/updated', params: { threadId: 'thread-1', turnId: 'turn-1', tokenUsage: null } },
+      tokenUsage(null),
+      tokenUsage(total('many', null)),
+    )
+    await nextTask()
+    expect(wire.collectUsage()).toEqual({ inputTokens: 100, outputTokens: 5 })
+    child.peer.send(
+      tokenUsage(total(2_400, 130)),
+      agentMessage('answer', 'final_answer'),
+      turnCompleted('completed'),
+    )
+    await expect(result).resolves.toEqual({
+      output: [{ type: 'text', text: 'answer' }],
+      stopReason: 'completed',
+      usage: { inputTokens: 2_400, outputTokens: 130 },
+    })
+    wire.close()
+  })
+
+  it('returns the reported usage with a max-token result', async () => {
+    const { child, wire } = await initializeWire()
+    const result = wire.runTurn(['task'], new AbortController().signal)
+    const turnStart = await child.peer.nextMethod('turn/start')
+    child.peer.respond(turnStart, { turn: { id: 'turn-1' } })
+    await nextTask()
+    child.peer.send(
+      tokenUsage({ inputTokens: 270_000, outputTokens: 2_000 }),
+      agentMessage('partial', null),
+      turnCompleted('failed', 'turn-1', 'thread-1', { codexErrorInfo: 'contextWindowExceeded' }),
+    )
+    await expect(result).resolves.toEqual({
+      output: [{ type: 'text', text: 'partial' }],
+      stopReason: 'max-tokens',
+      usage: { inputTokens: 270_000, outputTokens: 2_000 },
+    })
+    wire.close()
+  })
+
   it('rejects pending work on abort, EOF, and stream error', async () => {
     {
       const child = fakeChild()
@@ -1603,6 +1672,60 @@ describe('run lifecycle and quiescence', () => {
       params: { threadId: 'thread-1', turnId: 'turn-1' },
     })
     await run.dispose()
+  })
+
+  it('keeps the usage reported before a cancellation or a failure settles the run', async () => {
+    const controller = new AbortController()
+    const cancelled = await publishRun(fakeChild(), controller.signal)
+    cancelled.child.peer.respond(cancelled.turnStart, { turn: { id: 'turn-1' } })
+    cancelled.child.peer.send(tokenUsage({ inputTokens: 50, outputTokens: 4 }))
+    await nextTask()
+    controller.abort(new Error('stop'))
+    await expect(cancelled.run.result).resolves.toEqual({
+      output: [], stopReason: 'aborted', usage: { inputTokens: 50, outputTokens: 4 },
+    })
+    await cancelled.run.dispose()
+
+    const failing = fakeChild({ exitOnTerminate: false })
+    const failed = await publishRun(failing)
+    failed.child.peer.respond(failed.turnStart, { turn: { id: 'turn-1' } })
+    failed.child.peer.send(tokenUsage({ inputTokens: 70 }))
+    await nextTask()
+    failing.settle({ exitCode: 9, signal: null })
+    await expect(failed.run.result).resolves.toMatchObject({ stopReason: 'error', usage: { inputTokens: 70 } })
+    await failed.run.dispose()
+  })
+
+  it('settles only the reported numbers that are token counts', async () => {
+    const run = await publishRun(fakeChild())
+    run.child.peer.respond(run.turnStart, { turn: { id: 'turn-1' } })
+    await nextTask()
+    run.child.peer.send(
+      tokenUsage({ inputTokens: -5, outputTokens: 7 }),
+      agentMessage('answer', 'final_answer'),
+      turnCompleted('completed'),
+    )
+    await expect(run.run.result).resolves.toEqual({
+      output: [{ type: 'text', text: 'answer' }], stopReason: 'completed', usage: { outputTokens: 7 },
+    })
+    await run.run.dispose()
+  })
+
+  it('keeps the previous value of each count that a later notification reports invalid', async () => {
+    const run = await publishRun(fakeChild())
+    run.child.peer.respond(run.turnStart, { turn: { id: 'turn-1' } })
+    await nextTask()
+    run.child.peer.send(
+      tokenUsage({ inputTokens: 100, outputTokens: 5 }),
+      tokenUsage({ inputTokens: -1, outputTokens: 7 }),
+      tokenUsage({ inputTokens: 1.5, outputTokens: Number.MAX_SAFE_INTEGER + 1 }),
+      agentMessage('answer', 'final_answer'),
+      turnCompleted('completed'),
+    )
+    await expect(run.run.result).resolves.toEqual({
+      output: [{ type: 'text', text: 'answer' }], stopReason: 'completed', usage: { inputTokens: 100, outputTokens: 7 },
+    })
+    await run.run.dispose()
   })
 
   it('reports turn-start failures and omits captured facts after success', async () => {

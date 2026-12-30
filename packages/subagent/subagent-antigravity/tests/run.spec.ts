@@ -92,6 +92,30 @@ describe('a published run', () => {
     expect(cli().terminations).toBeGreaterThan(0)
   })
 
+  it('returns the token counts of the result, keeping only numeric counts that settlement accepts', async () => {
+    for (const [usage, expected] of [
+      [{ input_tokens: 1_200, output_tokens: 40, cache_read_tokens: 900 }, { inputTokens: 1_200, outputTokens: 40 }],
+      [{ input_tokens: 'many', output_tokens: 3 }, { outputTokens: 3 }],
+      [{ input_tokens: -1 }, undefined],
+      [{ input_tokens: null, output_tokens: '7' }, undefined],
+      ['unreadable', undefined],
+    ] as const) {
+      const { cli, publish } = harness()
+      const run = await publish()
+      cli().print(result({ status: 'SUCCESS', response: 'ok', usage }))
+      const settled = await run.result
+      expect(settled).toMatchObject({ output: [{ text: 'ok' }], stopReason: 'completed' })
+      expect(settled.usage).toEqual(expected)
+    }
+  })
+
+  it('keeps the token counts of a failed turn', async () => {
+    const { cli, publish } = harness({ account: undefined })
+    const run = await publish()
+    cli().print(result({ status: 'ERROR', usage: { input_tokens: 10, output_tokens: 1 } }))
+    expect(await run.result).toMatchObject({ stopReason: 'error', usage: { inputTokens: 10, outputTokens: 1 } })
+  })
+
   it('reads events split anywhere, including inside a character, and a last line without a terminator', async () => {
     const { cli, publish } = harness()
     const run = await publish()
@@ -209,13 +233,18 @@ describe('the tools of a read-only run', () => {
 
   // Recorded from version 1.6.5 on Windows with a personal account; only paths and conversation ids are replaced.
   it.each([
-    ['a denied write', 'denied-write', 'No pude crear el archivo `x.txt`'],
-    ['a read, then a denied command and edit', 'denied-changes', 'No pude completar ninguna de las tres tareas'],
-  ])('reads the events of a real run: %s', async (_name, file, answer) => {
+    ['a denied write', 'denied-write', 'No pude crear el archivo `x.txt`', { inputTokens: 32_404, outputTokens: 387 }],
+    [
+      'a read, then a denied command and edit', 'denied-changes', 'No pude completar ninguna de las tres tareas',
+      { inputTokens: 6_965, outputTokens: 927 },
+    ],
+  ])('reads the events of a real run: %s', async (_name, file, answer, usage) => {
     const { cli, starting, onError } = harness({ limits: { maxEventLength: 10_000, maxAnswerLength: 2_000 } })
     cli().stdout.end(readFileSync(new URL(`fixtures/${file}.ndjson`, import.meta.url)))
     const settled = await (await starting).result
     expect(settled).toMatchObject({ stopReason: 'completed', output: [{ text: expect.stringContaining(answer) as string }] })
+    // The result's usage, not the per-step usage the CLI also prints.
+    expect(settled.usage).toEqual(usage)
     expect(onError).not.toHaveBeenCalled()
   })
 

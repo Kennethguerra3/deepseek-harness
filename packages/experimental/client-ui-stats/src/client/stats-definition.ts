@@ -1,7 +1,8 @@
 /**
  * Conversation Definitions producing the performance target's nodes: one step
  * context per `step/start`, one prompt context per user message, one end marker
- * per turn, and one context per Code-Mode root call for its inner dispatches.
+ * per turn, one context per Code-Mode root call for its inner dispatches, and
+ * one context per subagent the parent's log catalogs or reports settled.
  *
  * Every callback is a pure function of the events it receives: turn and step
  * identity comes from the engine's match location, never from module state, so
@@ -15,7 +16,7 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {
   StatsCall,
-  StatsCompactionState, StatsEventMetrics, StatsStepState, StatsViewNode,
+  StatsCompactionState, StatsEventMetrics, StatsStepState, StatsSubagentState, StatsViewNode,
 } from './stats-contract.ts'
 import {
   fallbackState, foldEvent, innerCalls, newState, promptOf, stepMetrics, triggerSenderOf,
@@ -24,6 +25,9 @@ import {
   compactionEventId, compactionMetrics, foldCompaction, newCompactionState,
 } from './stats-compaction.ts'
 import { eventMetrics, locationTurnStep } from './stats-event.ts'
+import {
+  applySubagentFact, newSubagentState, subagentFact, subagentRuns,
+} from './stats-subagent.ts'
 
 /** Target name shared by every Definition and the view builder. */
 export const TARGET = 'stats'
@@ -45,6 +49,9 @@ const COMPACTION_KIND = 'stats-compaction'
 
 /** Definition kind of one non-step event row. */
 const EVENT_KIND = 'stats-event'
+
+/** Definition kind of one subagent's catalog entry and settled runs. */
+const SUBAGENT_KIND = 'stats-subagent'
 
 /** Marker ids never collide with a step number. */
 const PROMPT_STEP = 0
@@ -353,7 +360,52 @@ const eventDefinition: ConversationNodeDefinition<StatsEventMetrics> = {
 }
 
 /**
- * Register the six Definitions. Each registration rides the caller's fiber
+ * One Context per child the parent's log names: its catalog entry and the settlement notice of each run. A paged
+ * window may hold the notices without the entry, so either fact can start the Context.
+ */
+const subagentDefinition: ConversationNodeDefinition<StatsSubagentState> = {
+  kind: SUBAGENT_KIND,
+  target: TARGET,
+  match: (event) => {
+    const fact = subagentFact(event)
+    return fact === null ? null : { id: `subagent:${fact.childId}`, role: 'start' }
+  },
+  start: (_context, match) => {
+    const fact = subagentFact(match.event)
+    /* v8 ignore next 5 -- match accepted only events that record a child fact. */
+    if (fact === null) {
+      throw /* plain-error: unreachable; match accepts only events that record a child fact */ new Error(
+        'stats-subagent start requires a subagent fact',
+      )
+    }
+    return applySubagentFact(newSubagentState(fact.childId), fact)
+  },
+  update: (context, match) => {
+    const fact = subagentFact(match.event)
+    /* v8 ignore next -- match accepted only events that record a child fact. */
+    return fact === null ? context.state : applySubagentFact(context.state, fact)
+  },
+  buildViewNode: (context) => {
+    const state = context.state
+    const start = context.start
+    /* v8 ignore next -- a published Context always retains its start match and state. */
+    if (state === undefined || start === undefined) return null
+    const runs = subagentRuns(state)
+    if (runs === null) return null
+    return {
+      key: context.key,
+      kind: context.kind,
+      id: context.id,
+      target: TARGET,
+      anchorSeq: start.event.seq,
+      location: start.location,
+      data: { kind: 'subagent', runs },
+    }
+  },
+}
+
+/**
+ * Register the seven Definitions. Each registration rides the caller's fiber
  * effect, so unloading the plugin removes the nodes with it.
  * @param ctx - client root context.
  */
@@ -364,4 +416,5 @@ export function registerStatsDefinitions(ctx: Context): void {
   ctx.uiConversation.events.register(codeModeDefinition)
   ctx.uiConversation.events.register(compactionDefinition)
   ctx.uiConversation.events.register(eventDefinition)
+  ctx.uiConversation.events.register(subagentDefinition)
 }

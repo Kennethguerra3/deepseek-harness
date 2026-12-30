@@ -10,11 +10,29 @@
 import type { Readable, Writable } from 'node:stream'
 import { errorMessage } from '@deepseek-ai/dsh-error'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
-import type { SubagentResult } from '@deepseek-ai/dsh-subagent'
+import type { SubagentResult, SubagentUsage } from '@deepseek-ai/dsh-subagent'
 import { JsonRpcLineTransport } from '@deepseek-ai/dsh-sdk-protocol'
 import type { CodexPermissionMode } from './run.ts'
 
 type JsonObject = Record<string, unknown>
+
+/** How a wire answers the app-server: a Profile permission mode, or `read-only` for a model route. */
+export type CodexWireMode = CodexPermissionMode | 'read-only'
+
+/**
+ * What ended a `read-only` run: `thread/start` did not report the read-only sandbox without network access and the
+ * `never` approval policy, the app-server asked for an approval, or the turn started an item that changes files or
+ * reaches past Codex's sandbox.
+ */
+export type CodexReadOnlyBreach =
+  | 'unconfirmed-sandbox'
+  | 'approval-request'
+  | 'file-change'
+  | 'mcp-tool'
+  | 'dynamic-tool'
+  | 'subagent'
+  | 'web-search'
+  | 'image-generation'
 
 /** Product facts owned by the Codex wire after publication. */
 export interface CodexWireFailureFacts {
@@ -26,11 +44,14 @@ export interface CodexWireFailureFacts {
     | 'transport'
     | 'product-error'
     | 'invalid-result'
+    | 'read-only'
     | 'unknown'
   readonly httpStatus?: number | undefined
+  /** What broke the read-only mode; present only with the `read-only` category. */
+  readonly breach?: CodexReadOnlyBreach | undefined
 }
 
-const THREAD_PERMISSION_PARAMS: Readonly<Record<CodexPermissionMode, JsonObject>> = {
+const THREAD_PERMISSION_PARAMS: Readonly<Record<CodexWireMode, JsonObject>> = {
   never: { approvalPolicy: 'never' },
   'approve-for-me': {
     approvalPolicy: 'on-request',
@@ -41,13 +62,47 @@ const THREAD_PERMISSION_PARAMS: Readonly<Record<CodexPermissionMode, JsonObject>
     approvalPolicy: 'never',
     sandbox: 'danger-full-access',
   },
+  'read-only': {
+    approvalPolicy: 'never',
+    sandbox: 'read-only',
+  },
+}
+
+/** Item types that change files or reach past Codex's sandbox; one that starts ends a `read-only` run. */
+const READ_ONLY_FORBIDDEN_ITEMS: ReadonlyMap<unknown, CodexReadOnlyBreach> = new Map([
+  ['fileChange', 'file-change'],
+  ['mcpToolCall', 'mcp-tool'],
+  ['dynamicToolCall', 'dynamic-tool'],
+  ['collabAgentToolCall', 'subagent'],
+  ['webSearch', 'web-search'],
+  ['imageGeneration', 'image-generation'],
+])
+
+function isObject(value: unknown): value is JsonObject {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
 function object(value: unknown, label: string): JsonObject {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+  if (!isObject(value)) {
     throw new Error(`subagent-codex: app-server returned invalid ${label}`)
   }
-  return value as JsonObject
+  return value
+}
+
+/** Whether a `thread/start` response reports the `never` approval policy and the read-only sandbox without network. */
+function confirmsReadOnly(response: JsonObject): boolean {
+  const sandbox = response.sandbox
+  if (response.approvalPolicy !== 'never' || !isObject(sandbox)) return false
+  return sandbox.type === 'readOnly' && sandbox.networkAccess !== true && sandbox.networkAccess !== 'enabled'
+}
+
+/**
+ * One count of a `tokenUsage.total`, when it is a token count.
+ * @param value - the reported value.
+ * @returns the value when it is a non-negative safe integer, or undefined, so the caller keeps the previous count.
+ */
+function tokenCount(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined
 }
 
 function string(value: unknown, label: string): string {
@@ -152,7 +207,7 @@ function failureInfo(turn: JsonObject): ParsedFailureInfo {
 }
 
 function unattendedDiagnostic(
-  mode: CodexPermissionMode,
+  mode: CodexWireMode,
   request: 'command approval' | 'file approval' | 'permission grant' | 'user input' | 'MCP elicitation' | 'command execution' | 'file change' | 'sandbox execution',
   decision: 'cancelled' | 'declined' | 'denied' | 'empty response' | 'failed',
   reason: string,
@@ -225,12 +280,28 @@ export class CodexAppServerWire {
   private inputEnded = false
   private terminalObserved = false
   private closed = false
+  private breach: CodexReadOnlyBreach | undefined
+  /** The latest cumulative token counts the app-server reported for this thread. */
+  private usage: SubagentUsage | undefined
+  /** Answer text handed out so far, by the id of each agent message that may hold answer text. */
+  private readonly answerItems = new Map<string, string>()
+  private lastAnswerItem: string | undefined
 
+  /**
+   * @param input - the app-server's standard output.
+   * @param output - the app-server's standard input.
+   * @param permissionMode - how the thread answers approvals and which sandbox it asks for.
+   * @param model - native model for `thread/start`; omitted to keep Codex's own setting.
+   * @param onAnswerText - receives the run's answer text while Codex writes it: each agent message that is not
+   * `commentary`, in order, with a blank line between two messages. Text that Codex sends after a read-only breach is
+   * left out.
+   */
   constructor(
     private readonly input: Readable,
     output: Writable,
-    private readonly permissionMode: CodexPermissionMode,
+    private readonly permissionMode: CodexWireMode,
     private readonly model?: string,
+    private readonly onAnswerText?: (text: string) => void,
   ) {
     this.transport = new JsonRpcLineTransport(input, output)
     // Fatal protocol state can arrive after the current guarded operation has
@@ -303,6 +374,12 @@ export class CodexAppServerWire {
     if (thread.ephemeral !== true) {
       throw new Error('subagent-codex: app-server did not create an ephemeral thread')
     }
+    if (this.permissionMode === 'read-only' && !confirmsReadOnly(response)) {
+      this.breach = 'unconfirmed-sandbox'
+      throw /* plain-error: run.ts wraps every wire failure in a CodexRunFailure with fixed facts. */ new Error(
+        'subagent-codex: app-server did not confirm the read-only sandbox and approval policy',
+      )
+    }
     this.threadId = id
   }
 
@@ -331,7 +408,7 @@ export class CodexAppServerWire {
       const turn = object(response.turn, 'turn/start turn')
       this.commitTurnId(string(turn.id, 'turn/start turn id'))
     } catch (error: unknown) {
-      this.recordFailure({ stage: 'turn-start', category: 'unknown' })
+      this.recordFailure(this.unclassifiedFailure('turn-start'))
       throw error
     }
 
@@ -344,7 +421,7 @@ export class CodexAppServerWire {
       completed = await this.guarded(completion.promise, signal)
       terminal = object(completed.params.turn, 'turn/completed turn')
     } catch (error: unknown) {
-      this.recordFailure({ stage: 'turn', category: 'unknown' })
+      this.recordFailure(this.unclassifiedFailure('turn'))
       throw error
     }
     const status = terminal.status
@@ -367,7 +444,7 @@ export class CodexAppServerWire {
         )
       }
       if (parsed.maxTokens) {
-        return { output: this.collectOutput(), stopReason: 'max-tokens' }
+        return { output: this.collectOutput(), stopReason: 'max-tokens', ...this.usageField() }
       }
       const detail = status === 'failed' ? `: ${parsed.category}` : ''
       throw new Error(`subagent-codex: Codex turn ended with status ${String(status)}${detail}`)
@@ -377,7 +454,12 @@ export class CodexAppServerWire {
       this.recordFailure({ stage: 'turn', category: 'invalid-result' })
       throw new Error('subagent-codex: Codex completed without an answer')
     }
-    return { output, stopReason: 'completed' }
+    return { output, stopReason: 'completed', ...this.usageField() }
+  }
+
+  /** The result field that carries the reported counts, when the app-server reported any. */
+  private usageField(): Pick<SubagentResult, 'usage'> {
+    return this.usage === undefined ? {} : { usage: this.usage }
   }
 
   /**
@@ -431,6 +513,24 @@ export class CodexAppServerWire {
     return this.failureRulesOutSignIn
   }
 
+  /**
+   * What broke the `read-only` mode of this run.
+   * @returns the first breach; undefined in every other mode and while the run keeps to read-only.
+   */
+  readOnlyBreach(): CodexReadOnlyBreach | undefined {
+    return this.breach
+  }
+
+  /**
+   * Token counts of the run's thread: the latest cumulative `total` that `thread/tokenUsage/updated` reported. The
+   * thread is ephemeral and runs one turn, so its total is the run's. Codex counts cached prompt tokens inside
+   * `inputTokens`.
+   * @returns the reported input and output counts, or undefined when the app-server reported none.
+   */
+  collectUsage(): SubagentUsage | undefined {
+    return this.usage
+  }
+
   /** Detach JSON-RPC listeners and reject outstanding requests. Idempotent. */
   close(): void {
     if (this.closed) return
@@ -446,6 +546,78 @@ export class CodexAppServerWire {
 
   private fail(error: Error): void {
     this.fatal.reject(error)
+  }
+
+  /** End a `read-only` run: the first breach stays recorded, and every guarded operation rejects. */
+  private breakReadOnly(breach: CodexReadOnlyBreach): void {
+    this.breach ??= breach
+    this.fail(/* plain-error: run.ts wraps every wire failure in a CodexRunFailure with fixed facts. */ new Error(
+      `subagent-codex: the read-only run ended after a breach of its mode: ${this.breach}`,
+    ))
+  }
+
+  /** In `read-only` mode, a request for approval means the app-server does not apply the `never` policy. */
+  private refuseApprovalInReadOnly(): void {
+    if (this.permissionMode === 'read-only') this.breakReadOnly('approval-request')
+  }
+
+  /**
+   * End a `read-only` run on an item that changes files or reaches past Codex's sandbox.
+   * @returns whether the item ended the run.
+   */
+  private breaksReadOnly(item: JsonObject): boolean {
+    const breach = READ_ONLY_FORBIDDEN_ITEMS.get(item.type)
+    if (this.permissionMode !== 'read-only' || breach === undefined) return false
+    this.breakReadOnly(breach)
+    return true
+  }
+
+  /** The facts of a turn failure that no terminal turn status classified. */
+  private unclassifiedFailure(stage: CodexWireFailureFacts['stage']): CodexWireFailureFacts {
+    return this.breach === undefined
+      ? { stage, category: 'unknown' }
+      : { stage, category: 'read-only', breach: this.breach }
+  }
+
+  /**
+   * Whether a turn-scoped notification belongs to this run's turn. While `turn/start` is unanswered, a notification of
+   * the pending turn is queued and handled again once the turn id is known.
+   */
+  private inCurrentTurn(method: string, params: JsonObject): boolean {
+    const threadId = string(params.threadId, `${method} thread id`)
+    if (threadId !== this.threadId) return false
+    const id = string(params.turnId, `${method} turn id`)
+    if (this.turnId !== undefined) return id === this.turnId
+    if (this.turnCompleted !== undefined) {
+      this.observePendingTurnId(id)
+      this.earlyTurnNotifications.push({
+        method,
+        params,
+        order: this.nextObservationOrder(),
+      })
+    }
+    return false
+  }
+
+  /**
+   * Hand out a piece of answer text of one agent message.
+   * @param sink - the answer text receiver.
+   * @param itemId - the agent message.
+   * @param text - text that follows what this message already handed out.
+   */
+  private emitAnswer(sink: (text: string) => void, itemId: string, text: string): void {
+    if (text.length === 0 || this.breach !== undefined) return
+    const separator = this.lastAnswerItem === undefined || this.lastAnswerItem === itemId ? '' : '\n\n'
+    this.lastAnswerItem = itemId
+    this.answerItems.set(itemId, `${this.answerItems.get(itemId) ?? ''}${text}`)
+    sink(`${separator}${text}`)
+  }
+
+  /** Hand out what a completed answer message adds to its streamed text; text that differs cannot be taken back. */
+  private completeAnswer(sink: (text: string) => void, item: JsonObject, text: string): void {
+    const id = string(item.id, 'item/completed agent message id')
+    const streamed = this.answerItems.get(id) ?? ''
+    if (text.startsWith(streamed)) this.emitAnswer(sink, id, text.slice(streamed.length))
   }
 
   private readonly onInputError = (error: Error): void => {
@@ -559,6 +731,26 @@ export class CodexAppServerWire {
     this.failure = facts
   }
 
+  /**
+   * Keep the cumulative counts of this run's thread, field by field. Usage is observation only: a notification for
+   * another thread leaves the counts unchanged, a count that is not a non-negative safe integer keeps that count's
+   * previous value, and neither fails the run.
+   */
+  private observeUsage(params: JsonObject): void {
+    const tokenUsage = params.tokenUsage
+    if (params.threadId !== this.threadId || !isObject(tokenUsage)) return
+    const total = tokenUsage.total
+    if (!isObject(total)) return
+    // Each count keeps its previous value when this notification does not carry a valid one.
+    const inputTokens = tokenCount(total.inputTokens) ?? this.usage?.inputTokens
+    const outputTokens = tokenCount(total.outputTokens) ?? this.usage?.outputTokens
+    const usage: SubagentUsage = {
+      ...inputTokens === undefined ? {} : { inputTokens },
+      ...outputTokens === undefined ? {} : { outputTokens },
+    }
+    this.usage = Object.keys(usage).length === 0 ? undefined : usage
+  }
+
   private nextObservationOrder(): number {
     this.observationOrder += 1
     return this.observationOrder
@@ -599,6 +791,7 @@ export class CodexAppServerWire {
             decision === 'cancel' ? 'cancelled' : 'declined',
             'the provider does not grant interactive approval',
           )
+          this.refuseApprovalInReadOnly()
           return Promise.resolve({ decision })
         }
         case 'item/fileChange/requestApproval':
@@ -611,6 +804,7 @@ export class CodexAppServerWire {
             decision === 'cancel' ? 'cancelled' : 'declined',
             'the provider does not grant interactive approval',
           )
+          this.refuseApprovalInReadOnly()
           return Promise.resolve({ decision })
         }
         case 'item/permissions/requestApproval':
@@ -620,6 +814,7 @@ export class CodexAppServerWire {
             'denied',
             'the provider grants no additional turn permissions',
           )
+          this.refuseApprovalInReadOnly()
           return Promise.resolve({ permissions: {}, scope: 'turn' })
         case 'item/tool/requestUserInput':
           this.recordRequestDiagnostic(
@@ -661,23 +856,33 @@ export class CodexAppServerWire {
       }
       return
     }
-    if (method === 'item/completed') {
-      const threadId = string(params.threadId, 'item/completed thread id')
-      if (threadId !== this.threadId) return
-      const id = string(params.turnId, 'item/completed turn id')
-      if (this.turnId === undefined) {
-        if (this.turnCompleted !== undefined) {
-          this.observePendingTurnId(id)
-          this.earlyTurnNotifications.push({
-            method,
-            params,
-            order: this.nextObservationOrder(),
-          })
-        }
-        return
+    if (method === 'item/started') {
+      if (this.permissionMode !== 'read-only' && this.onAnswerText === undefined) return
+      if (!this.inCurrentTurn(method, params)) return
+      const item = object(params.item, 'item/started item')
+      if (this.breaksReadOnly(item)) return
+      if (this.onAnswerText !== undefined && item.type === 'agentMessage' && item.phase !== 'commentary') {
+        this.answerItems.set(string(item.id, 'item/started agent message id'), '')
       }
-      if (id !== this.turnId) return
+      return
+    }
+    if (method === 'item/agentMessage/delta') {
+      const sink = this.onAnswerText
+      if (sink === undefined || !this.inCurrentTurn(method, params)) return
+      const itemId = string(params.itemId, 'item/agentMessage/delta item id')
+      const delta = params.delta
+      if (typeof delta !== 'string') {
+        throw /* plain-error: run.ts wraps every wire failure in a CodexRunFailure with fixed facts. */ new Error(
+          'subagent-codex: app-server returned an invalid agent message delta',
+        )
+      }
+      if (this.answerItems.has(itemId)) this.emitAnswer(sink, itemId, delta)
+      return
+    }
+    if (method === 'item/completed') {
+      if (!this.inCurrentTurn(method, params)) return
       const item = object(params.item, 'item/completed item')
+      if (this.breaksReadOnly(item)) return
       if (this.recordDeclinedItem(item, order)) return
       if (item.type !== 'agentMessage') return
       const text = typeof item.text === 'string'
@@ -695,6 +900,12 @@ export class CodexAppServerWire {
       } else if (item.phase !== 'commentary') {
         throw new Error(`subagent-codex: app-server returned an unknown agent message phase ${JSON.stringify(item.phase)}`)
       }
+      const sink = this.onAnswerText
+      if (sink !== undefined && item.phase !== 'commentary') this.completeAnswer(sink, item, text)
+      return
+    }
+    if (method === 'thread/tokenUsage/updated') {
+      this.observeUsage(params)
       return
     }
     if (method !== 'turn/completed') return

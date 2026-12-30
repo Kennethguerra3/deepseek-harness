@@ -26,6 +26,29 @@ describe('settlement attribution', () => {
     },
   )
 
+  it('records the usage the child reported without changing model content', () => {
+    const output = [{ type: 'text' as const, text: 'answer' }]
+    const usage = { inputTokens: 1_200, outputTokens: 80 }
+    const withUsage = createSettlementMessage(childId, childName, { stopReason: 'completed', output, usage }, false)
+    const without = createSettlementMessage(childId, childName, { stopReason: 'completed', output }, false)
+    expect(withUsage.source).toMatchObject({ kind: 'subagent-settled', stopReason: 'completed', usage })
+    expect(without.source).not.toHaveProperty('usage')
+    expect(withUsage.content).toEqual(without.content)
+  })
+
+  it('records only the usable counts of a usage that did not pass settlement', () => {
+    const output = [{ type: 'text' as const, text: 'answer' }]
+    const partial = createSettlementMessage(childId, childName, {
+      stopReason: 'completed', output, usage: { inputTokens: -3, outputTokens: 80 },
+    }, false)
+    const unusable = createSettlementMessage(childId, childName, {
+      stopReason: 'completed', output, usage: { inputTokens: 1.5, outputTokens: Number.NaN },
+    }, false)
+    expect(partial.source).toMatchObject({ usage: { outputTokens: 80 } })
+    expect(partial.source).not.toHaveProperty('usage.inputTokens')
+    expect(unusable.source).not.toHaveProperty('usage')
+  })
+
   it('preserves historical notices without inferring missing attribution from English', () => {
     const source = { kind: 'subagent-settled' as const, form: 'notice' as const,
       summary: 'Historical runtime summary', senderSessionId: childId }

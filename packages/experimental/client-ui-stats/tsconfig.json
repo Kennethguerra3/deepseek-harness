@@ -23,6 +23,7 @@
     { "path": "../../interaction/user-approval" },
     { "path": "../../compaction/compaction/tsconfig.client.json" },
     { "path": "../../llm/token-meter" },
-    { "path": "../../session/session-stats" }
+    { "path": "../../session/session-stats" },
+    { "path": "../../subagent/subagent" }
   ]
 }

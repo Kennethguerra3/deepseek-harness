@@ -515,6 +515,8 @@ describe('dsh-subagent-acp', () => {
     expect(result.stopReason).toBe('completed')
     expect(result.diagnostic).toBeUndefined()
     expect(text(result.output)).toBe('hello from acp child')
+    // The mock answers without usage, so the result reports none rather than zero.
+    expect(result).not.toHaveProperty('usage')
     const disposal = run.dispose()
     expect(run.dispose()).toBe(disposal)
     await disposal
@@ -532,6 +534,26 @@ describe('dsh-subagent-acp', () => {
     const result = await run.result
     expect(result.stopReason).toBe('max-tokens')
     expect(result.diagnostic).toBeUndefined()
+    await run.dispose()
+  })
+
+  it('returns the token counts the child reports with its prompt answer', async () => {
+    const usage = { totalTokens: 1_350, inputTokens: 1_200, outputTokens: 150, cachedReadTokens: 900 }
+    const ctx = await setup({ MOCK_TEXT: 'counted', MOCK_STOP: 'max_tokens', MOCK_USAGE: JSON.stringify(usage) })
+    const run = await startExternalActivation(ctx, 'acp', request())
+    const result = await run.result
+    expect(result.stopReason).toBe('max-tokens')
+    expect(result.usage).toEqual({ inputTokens: 1_200, outputTokens: 150 })
+    await run.dispose()
+  })
+
+  it('copies only numeric counts, and settlement drops the ones that are not token counts', async () => {
+    const usage = { totalTokens: 40, inputTokens: '1200', outputTokens: 40.5 }
+    const ctx = await setup({ MOCK_TEXT: 'odd counts', MOCK_USAGE: JSON.stringify(usage) })
+    const run = await startExternalActivation(ctx, 'acp', request())
+    const result = await run.result
+    expect(result.stopReason).toBe('completed')
+    expect(result).not.toHaveProperty('usage')
     await run.dispose()
   })
 
