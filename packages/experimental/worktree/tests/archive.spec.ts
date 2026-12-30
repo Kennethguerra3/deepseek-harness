@@ -1,4 +1,4 @@
-import { access, writeFile } from 'node:fs/promises'
+import { access, mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
@@ -72,6 +72,7 @@ function agentFor(ctx: Context, session: Session): Agent {
 async function fixture(options: {
   cache?: boolean
   retainOnArchive?: boolean
+  ignoredFiles?: 'retain' | 'remove'
   maxOutputBytes?: number
   mode?: SandboxMode
   /** Point the deployment's default directory inside the checkout the fixture creates. */
@@ -252,19 +253,48 @@ describe('archive-triggered worktree cleanup', () => {
     expect(await f.ctx.workingDirectory.ensure(f.agent)).toBe(f.root)
   })
 
-  it('retains an untracked file but not ignored files', async () => {
+  it('retains an untracked file without a reason, and an ignored .env with the ignored-files reason and sample', async () => {
     const f = await fixture()
     await writeFile(join(f.worktree.path, 'keep.txt'), 'keep')
     await f.ctx.workspaceRegistry.archiveSession(f.session.id)
-    expect(await settled(f)).toMatchObject({ status: 'retained' })
+    expect(await settled(f)).toEqual({ revision: 1, status: 'retained' })
     await access(f.worktree.path)
     await f.ctx.workspaceRegistry.unarchiveSession(f.session.id)
     await rm(join(f.worktree.path, 'keep.txt'))
     await git(f.worktree.path, 'config', 'core.excludesFile', join(f.root, 'exclude'))
-    await writeFile(join(f.root, 'exclude'), '.env\n')
+    await writeFile(join(f.root, 'exclude'), '.env\nnode_modules/\n')
     await writeFile(join(f.worktree.path, '.env'), 'private fixture')
+    const cleanups: WorktreeCleanup[] = []
+    f.ctx.on('worktree/cleanup', ({ cleanup }) => { cleanups.push(cleanup) })
     await f.ctx.workspaceRegistry.archiveSession(f.session.id)
-    expect(await settled(f)).toMatchObject({ status: 'removed' })
+    const kept = { revision: 2, status: 'retained', retention: { reason: 'ignored-files', sample: ['.env'] } }
+    expect(await settled(f)).toEqual(kept)
+    expect(cleanups).toEqual([{ revision: 2, status: 'scheduled' }, kept])
+    await access(join(f.worktree.path, '.env'))
+  })
+
+  it('samples an ignored name with spaces and non-ASCII letters whole through the service\'s own Git listing', async () => {
+    const f = await fixture()
+    const name = 'notas del café ñandú 日本.txt'
+    await git(f.worktree.path, 'config', 'core.excludesFile', join(f.root, 'exclude'))
+    await writeFile(join(f.root, 'exclude'), '*.txt\n')
+    await writeFile(join(f.worktree.path, name), 'fixture')
+    await f.ctx.workspaceRegistry.archiveSession(f.session.id)
+    expect(await settled(f)).toEqual({ revision: 1, status: 'retained', retention: { reason: 'ignored-files', sample: [name] } })
+    await access(join(f.worktree.path, name))
+  })
+
+  it('removes a checkout with ignored files under the remove policy, and one that holds only regenerable directories', async () => {
+    for (const [ignoredFiles, path] of [['remove', '.env'], ['retain', join('node_modules', 'dep.js')]] as const) {
+      const f = await fixture({ ignoredFiles })
+      await git(f.worktree.path, 'config', 'core.excludesFile', join(f.root, 'exclude'))
+      await writeFile(join(f.root, 'exclude'), '.env\nnode_modules/\n')
+      await mkdir(join(f.worktree.path, 'node_modules'))
+      await writeFile(join(f.worktree.path, path), 'fixture')
+      await f.ctx.workspaceRegistry.archiveSession(f.session.id)
+      expect(await settled(f)).toEqual({ revision: 1, status: 'removed' })
+      await expect(access(f.worktree.path)).rejects.toMatchObject({ code: 'ENOENT' })
+    }
   })
 
   it('registers nothing for a Session that created no checkout or only inherited one', async () => {
@@ -563,7 +593,7 @@ describe('archive-triggered worktree cleanup', () => {
     removeCheckout.mockImplementation(async () => {
       entered.resolve(undefined)
       await release.promise
-      return false
+      return { kind: 'retained' }
     })
     cleanups.push(async () => { release.resolve(undefined) })
     await f.ctx.workspaceRegistry.archiveSession(f.session.id)

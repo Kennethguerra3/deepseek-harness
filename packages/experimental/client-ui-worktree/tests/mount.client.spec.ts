@@ -627,6 +627,63 @@ describe('mountWorktreeUi archive notices', () => {
     await f.dispose()
   })
 
+  it('warns with the sampled files, in the active language\'s list format, when ignored files kept the worktree', async () => {
+    const f = await fixture()
+    const failed = vi.fn()
+    f.ctx.on('workspace/archive-followup-failed', failed)
+    const kept: WorktreeCleanup = { revision: 1, status: 'retained', retention: { reason: 'ignored-files', sample: ['.env', 'notes.txt'] } }
+    f.worktreeUi.worktreeCleanup.mockImplementation(async (_id, revision) =>
+      ({ ok: true, value: revision === null ? { revision: 1, status: 'scheduled' } : kept }))
+    expect(await f.ctx.waterfall('workspace/archive-notice', S1, fallback)).toEqual({ text: en['toast.archiveCleanupScheduled'], tone: 'success' })
+    await vi.waitFor(() => { expect(failed).toHaveBeenCalledWith(S1, en['toast.archiveKeptIgnored'].replace('{files}', '.env and notes.txt')) })
+    f.ctx.locale.addLanguage({ id: 'de', label: 'Deutsch', fallback: 'en' })
+    f.ctx.locale.setLocale('de')
+    f.worktreeUi.worktreeCleanup.mockResolvedValueOnce({ ok: true, value: kept })
+    expect(await f.ctx.waterfall('workspace/archive-notice', S1, fallback))
+      .toEqual({ text: de['toast.archiveKeptIgnored'].replace('{files}', '.env und notes.txt'), tone: 'warning' })
+    expect(f.notice()).toBeNull()
+    await f.dispose()
+  })
+
+  it('joins the sampled files with commas when Intl rejects the active language id, and passes on any other failure', async () => {
+    const f = await fixture()
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const failed = vi.fn()
+    f.ctx.on('workspace/archive-followup-failed', failed)
+    const kept: WorktreeCleanup = { revision: 1, status: 'retained', retention: { reason: 'ignored-files', sample: ['.env', 'notes.txt'] } }
+    f.worktreeUi.worktreeCleanup.mockResolvedValue({ ok: true, value: kept })
+    // The locale service's id pattern accepts `en-a-b`; Intl rejects its one-letter extension singleton.
+    f.ctx.locale.addLanguage({ id: 'en-a-b', label: 'Extended English', fallback: 'en' })
+    f.ctx.locale.setLocale('en-a-b')
+    expect(() => new Intl.ListFormat('en-a-b')).toThrow(RangeError)
+    expect(await f.ctx.waterfall('workspace/archive-notice', S1, fallback))
+      .toEqual({ text: en['toast.archiveKeptIgnored'].replace('{files}', '.env, notes.txt'), tone: 'warning' })
+    const formatting = new TypeError('list formatting failed')
+    vi.spyOn(Intl, 'ListFormat').mockImplementation(function () { throw formatting })
+    f.ctx.emit('workspace/sessions-archived', [S1])
+    await vi.waitFor(() => { expect(warning).toHaveBeenCalledWith('archive worktree cleanup state unavailable:', formatting) })
+    expect(failed).not.toHaveBeenCalled()
+    await f.dispose()
+  })
+
+  it('warns that the ignored files could not all be checked when the sample is empty, after a Workspace archive too', async () => {
+    const f = await fixture()
+    const failed = vi.fn()
+    const restored = vi.fn()
+    f.ctx.on('workspace/archive-followup-failed', failed)
+    f.ctx.on('workspace/archive-followup-settled', restored)
+    const unchecked: WorktreeCleanup = { revision: 1, status: 'retained', retention: { reason: 'ignored-files', sample: [] } }
+    f.worktreeUi.worktreeCleanup.mockImplementation(async (id, revision): Promise<Cleanup> => {
+      if (id === S1) return { ok: true, value: unchecked }
+      return { ok: true, value: revision === null ? { revision: 2, status: 'scheduled' } : { ...unchecked, revision: 2 } }
+    })
+    f.ctx.emit('workspace/sessions-archived', [S1, S2])
+    await vi.waitFor(() => { expect(failed).toHaveBeenCalledTimes(2) })
+    expect(failed.mock.calls).toEqual(expect.arrayContaining([[S1, en['toast.archiveKeptUnchecked']], [S2, en['toast.archiveKeptUnchecked']]]))
+    expect(restored).not.toHaveBeenCalled()
+    await f.dispose()
+  })
+
   it('uses a warning for an already failed cleanup and falls back when its state is unavailable', async () => {
     const f = await fixture()
     f.worktreeUi.worktreeCleanup.mockResolvedValueOnce({ ok: true, value: { revision: 1, status: 'failed' } })

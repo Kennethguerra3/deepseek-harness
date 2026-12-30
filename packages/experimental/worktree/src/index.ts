@@ -29,7 +29,7 @@ import type { ProcessConfig } from './process.ts'
 import { CREATED_RECORD, ENTERED_RECORD, worktreeProjection } from './projection.ts'
 import type { WorktreeProjectionState } from './projection.ts'
 import { checkoutIdentity, registration, removeCheckout } from './removal.ts'
-import type { GitScan } from './removal.ts'
+import type { GitScan, IgnoredFilesCheck, RemovalOutcome } from './removal.ts'
 import {
   changesSessionWorktree, messageOf, occupiedWorktree, REQUEST_RECORD, sessionWorktreeProjection, WorktreeCreations,
 } from './session-worktree.ts'
@@ -43,10 +43,25 @@ import type {
 export type * from './types.ts'
 export { WorktreeError, type WorktreeErrorCode } from './error.ts'
 
-/** Worktree location, generated names, executables, subprocess resource limits, and the archive cleanup switch. */
+/** Worktree location, generated names, executables, subprocess resource limits, and archive cleanup policy. */
 export interface Config {
   /** Keep every checkout when its Session is archived; editable live from the Plugins page. */
   retainOnArchive: Volatile<boolean>
+  /**
+   * What archive cleanup does with a checkout that holds files Git ignores outside `regenerableDirectories`:
+   * `retain` keeps it and reports a sample of those files; `remove` lets `git worktree remove` delete them.
+   */
+  ignoredFiles?: 'retain' | 'remove'
+  /**
+   * Directory names whose ignored contents archive cleanup may delete, such as `node_modules`: a directory Git ignores
+   * whole under one of these names does not keep a checkout, while an ignored file inside a tracked directory of that
+   * name, and any `.env` file, does.
+   */
+  regenerableDirectories?: string[]
+  /** Most entries of the ignored-file listing archive cleanup reads; a longer listing keeps the checkout. */
+  maxIgnoredPaths?: number
+  /** Deadline in milliseconds for the ignored-file listing; a listing that exceeds it keeps the checkout. */
+  ignoredScanTimeoutMs?: number
   /** Relative checkout pool inside the source repository. */
   directory?: string
   /** Prefix for automatically generated branch and checkout names. */
@@ -87,6 +102,12 @@ interface WorktreeSpec {
 
 /** Prefix of the full names of remote-tracking branches. */
 const REMOTE_REFS = 'refs/remotes/'
+
+/** Directories whose ignored contents a package manager, build, or test tool writes again. */
+const REGENERABLE_DIRECTORIES = [
+  'node_modules', 'dist', 'build', 'out', 'coverage', '.next', '.nuxt', '.svelte-kit', '.turbo', '.parcel-cache', '.cache',
+  'target', '.gradle', '.dart_tool', '.venv', 'venv', '__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache', '.tox',
+]
 
 /** Runs one confined Git command; output with an exit code outside `allowedExitCodes` throws. */
 type GitRun = (directory: string, args: string[], allowedExitCodes?: number[], env?: NodeJS.ProcessEnv) => ReturnType<typeof runCommand>
@@ -131,6 +152,10 @@ export class WorktreeService extends Service {
 
   static Config = z.object({
     retainOnArchive: z.boolean().default(false).volatile(),
+    ignoredFiles: z.union(['retain', 'remove'] as const).default('retain'),
+    regenerableDirectories: z.array(z.string()).default([...REGENERABLE_DIRECTORIES]),
+    maxIgnoredPaths: z.number().default(5_000),
+    ignoredScanTimeoutMs: z.number().default(8_000),
     directory: z.string().default('.agents/worktrees'),
     namePrefix: z.string().default('dsh-'),
     gitCommand: z.string().default('git'),
@@ -164,7 +189,16 @@ export class WorktreeService extends Service {
     for (const key of ['gitCommand', 'nodeCommand'] as const) {
       if (this.config[key].trim().length === 0) throw new Error(`worktree: ${key} must not be empty`)
     }
-    for (const key of ['timeoutMs', 'graceMs', 'maxOutputBytes', 'queryTimeoutMs', 'maxBaseBranches', 'maxBaseListBytes'] as const) {
+    if (this.config.regenerableDirectories.some(name => !relativePath(name) || name.includes('/'))) {
+      throw /* plain-error: a rejected Config fails the plugin load, as the checks above do */ new Error(
+        'worktree: regenerableDirectories entries must be directory names without separators or dot segments',
+      )
+    }
+    const limits = [
+      'timeoutMs', 'graceMs', 'maxOutputBytes', 'queryTimeoutMs', 'maxBaseBranches', 'maxBaseListBytes',
+      'maxIgnoredPaths', 'ignoredScanTimeoutMs',
+    ] as const
+    for (const key of limits) {
       const value = this.config[key]
       if (!Number.isSafeInteger(value) || value <= 0 || value > MAX_TIMER_DELAY_MS) {
         throw new Error(`worktree: ${key} must be a positive integer no greater than ${MAX_TIMER_DELAY_MS}`)
@@ -671,14 +705,20 @@ export class WorktreeService extends Service {
    * its registration without force or branch deletion. Archiving is the user's
    * authorization, so Git runs unconfined by any Session's sandbox policy; the
    * inspection bounds it to a clean checkout of the configured pool registered
-   * on the recorded branch. A rejection can leave a partial directory; the branch stays.
+   * on the recorded branch, without files Git ignores while `ignoredFiles` is
+   * `retain`. A rejection can leave a partial directory; the branch stays.
    */
-  private async removeCheckout(request: RestoreWorktreeRequest, signal: AbortSignal, admit: () => boolean): Promise<boolean> {
+  private async removeCheckout(request: RestoreWorktreeRequest, signal: AbortSignal, admit: () => boolean): Promise<RemovalOutcome> {
     const control = AbortSignal.any([this.lifetime.signal, signal])
     control.throwIfAborted()
     const policy: SandboxExecutionPolicy = { mode: 'danger-full-access', workspaceRoot: request.repositoryRoot }
     const git = { read: this.gitRunner(policy, control), scan: this.gitScanner(policy, control) }
-    const operation = removeCheckout(this.ctx, this.config.directory, request, git, control, admit)
+    const ignored: IgnoredFilesCheck | null = this.config.ignoredFiles === 'remove' ? null : {
+      scan: this.gitScanner(policy, control, this.config.ignoredScanTimeoutMs),
+      regenerableDirectories: this.config.regenerableDirectories,
+      maxPaths: this.config.maxIgnoredPaths,
+    }
+    const operation = removeCheckout(this.ctx, this.config.directory, request, git, control, admit, ignored)
     this.pending.add(operation)
     try { return await operation } finally { this.pending.delete(operation) }
   }
@@ -897,9 +937,10 @@ export class WorktreeService extends Service {
       runCommand(this.ctx, config, policy, directory, this.gitArgv(args), signal, allowedExitCodes)
   }
 
-  /** Confine Git commands to the caller's sandbox policy, streaming stdout instead of collecting it. */
-  private gitScanner(policy: SandboxExecutionPolicy, signal: AbortSignal): GitScan {
-    return (directory, args, onField) => scanCommand(this.ctx, this.config, policy, directory, this.gitArgv(args), signal, onField)
+  /** Confine Git commands to the caller's sandbox policy, streaming stdout instead of collecting it, each within `timeoutMs`. */
+  private gitScanner(policy: SandboxExecutionPolicy, signal: AbortSignal, timeoutMs = this.config.timeoutMs): GitScan {
+    const config = { ...this.config, timeoutMs }
+    return (directory, args, onField) => scanCommand(this.ctx, config, policy, directory, this.gitArgv(args), signal, onField)
   }
 
   /** The configured Git executable with hooks and the filesystem monitor disabled, followed by `args`. */

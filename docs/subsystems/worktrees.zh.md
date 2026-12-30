@@ -122,6 +122,24 @@ interface WorktreeCleanup {
    * remove`; `failed` when removal threw and may have left a partial directory.
    */
   readonly status: 'scheduled' | 'retained' | 'removed' | 'failed'
+  /** Why the Config `ignoredFiles` policy kept a `retained` checkout; absent for every other state and cause. */
+  readonly retention?: WorktreeRetention
+}
+```
+
+```ts type-equiv
+/** Why archive cleanup kept a checkout that its other checks let it remove. */
+interface WorktreeRetention {
+  /**
+   * `ignored-files`: removal would delete files Git ignores other than wholly ignored regenerable directories, or
+   * their listing reached `maxIgnoredPaths` or `ignoredScanTimeoutMs` first.
+   */
+  readonly reason: 'ignored-files'
+  /**
+   * At most three of those files as paths relative to the checkout, `.env` files first and a directory with a trailing
+   * `/`; empty when the listing stopped before it found one.
+   */
+  readonly sample: readonly string[]
 }
 ```
 

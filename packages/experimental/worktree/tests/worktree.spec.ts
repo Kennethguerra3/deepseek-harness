@@ -10,6 +10,7 @@ import { FsError } from '@deepseek-ai/dsh-fs'
 import WorktreeService from '../src/index.ts'
 import type { RestoreWorktreeRequest } from '../src/index.ts'
 import { contents, forkedAgent, git, harness, hostedAgent, repository, testAgent } from './harness.ts'
+import type { HarnessConfig } from './harness.ts'
 
 let ctx: Context | undefined
 const roots: string[] = []
@@ -558,7 +559,11 @@ describe('creating and entering retained worktrees', () => {
 
   it('rejects cancellation and invalid deployment config before allocating a checkout', async () => {
     const root = await repo()
-    for (const config of [{ directory: '../escape' }, { namePrefix: '-bad' }, { gitCommand: '' }, { timeoutMs: 0 }]) {
+    const invalid: HarnessConfig[] = [
+      { directory: '../escape' }, { namePrefix: '-bad' }, { gitCommand: '' }, { timeoutMs: 0 },
+      { regenerableDirectories: ['packages/dist'] }, { regenerableDirectories: ['..'] }, { maxIgnoredPaths: 0 },
+    ]
+    for (const config of invalid) {
       await expect(harness(root, config)).rejects.toThrow('worktree:')
     }
     ctx = await harness(root)

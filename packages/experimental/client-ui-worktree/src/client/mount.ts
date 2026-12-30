@@ -10,6 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-client-ui-worktree/remote'
+import type { WorktreeCleanup } from '@deepseek-ai/dsh-experimental-worktree/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteResult, TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
 import type { WorktreeUiState } from '../types.ts'
@@ -48,13 +49,36 @@ function registerUi(ctx: Context): void {
   const lifetime = new AbortController()
   ctx.effect(() => () => { lifetime.abort() })
   /**
-   * Wait for a scheduled cleanup to finish and report a failure; `retained` restores the plain
-   * single-Session notice only when that notice announced the cleanup.
+   * The paths in the active language's list format, or joined with commas when `Intl` rejects that language's id,
+   * which the locale service accepts in a looser form than BCP 47.
+   */
+  const listOf = (paths: readonly string[]): string => {
+    try {
+      return new Intl.ListFormat(ctx.locale.getLocale().active, { type: 'conjunction' }).format(paths)
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error
+      return paths.join(', ')
+    }
+  }
+  /**
+   * The archive warning a cleanup state calls for: a failed removal, or a checkout kept for the files Git ignores,
+   * named as a list; undefined for any other state.
+   */
+  const warningOf = ({ status, retention }: WorktreeCleanup): string | undefined => {
+    if (status === 'failed') return t('toast.archiveCleanupFailed')
+    if (retention === undefined) return undefined
+    if (retention.sample.length === 0) return t('toast.archiveKeptUnchecked')
+    return t('toast.archiveKeptIgnored', { files: listOf(retention.sample) })
+  }
+  /**
+   * Wait for a scheduled cleanup to finish and report a failure or a checkout kept for ignored files; any other
+   * `retained` restores the plain single-Session notice only when that notice announced the cleanup.
    */
   const followCleanup = (sessionId: SessionId, revision: number, announced: boolean): void => {
     void ctx.remote.worktreeUi.worktreeCleanup(sessionId, revision).then((completed) => {
       if (lifetime.signal.aborted || !completed.ok || completed.value === null) return
-      if (completed.value.status === 'failed') ctx.emit('workspace/archive-followup-failed', sessionId, t('toast.archiveCleanupFailed'))
+      const warning = warningOf(completed.value)
+      if (warning !== undefined) ctx.emit('workspace/archive-followup-failed', sessionId, warning)
       else if (announced && completed.value.status === 'retained') ctx.emit('workspace/archive-followup-settled', sessionId)
     }).catch((error: unknown) => {
       if (!lifetime.signal.aborted) console.warn('archive worktree cleanup result unavailable:', error)
@@ -65,18 +89,20 @@ function registerUi(ctx: Context): void {
     const result = await ctx.remote.worktreeUi.worktreeCleanup(sessionId, null)
     if (!result.ok || result.value === null) return fallback
     const { revision, status } = result.value
-    if (status === 'failed') return { text: t('toast.archiveCleanupFailed'), tone: 'warning' }
+    const warning = warningOf(result.value)
+    if (warning !== undefined) return { text: warning, tone: 'warning' }
     if (status !== 'scheduled') return fallback
     followCleanup(sessionId, revision, true)
     return { text: t('toast.archiveCleanupScheduled'), tone: 'success' }
   })
-  // A Workspace archive announces only its count, so cleanup reports just failures, per Session.
+  // A Workspace archive announces only its count, so cleanup reports just its warnings, per Session.
   ctx.on('workspace/sessions-archived', (sessionIds) => {
     for (const sessionId of sessionIds) {
       ctx.remote.worktreeUi.worktreeCleanup(sessionId, null).then((result) => {
         if (lifetime.signal.aborted || !result.ok || result.value === null) return
         const { revision, status } = result.value
-        if (status === 'failed') ctx.emit('workspace/archive-followup-failed', sessionId, t('toast.archiveCleanupFailed'))
+        const warning = warningOf(result.value)
+        if (warning !== undefined) ctx.emit('workspace/archive-followup-failed', sessionId, warning)
         else if (status === 'scheduled') followCleanup(sessionId, revision, false)
       }).catch((error: unknown) => {
         if (!lifetime.signal.aborted) console.warn('archive worktree cleanup state unavailable:', error)

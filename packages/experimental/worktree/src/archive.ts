@@ -11,7 +11,8 @@ import type {} from '@deepseek-ai/dsh-session-query'
 import type {} from '@deepseek-ai/dsh-working-directory'
 import type {} from '@deepseek-ai/dsh-workspace'
 import type { WorktreeProjectionState } from './projection.ts'
-import type { CreatedWorktree, WorktreeCleanup, WorktreeCreation } from './types.ts'
+import type { RemovalOutcome } from './removal.ts'
+import type { CreatedWorktree, WorktreeCleanup, WorktreeCreation, WorktreeRetention } from './types.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Events {
@@ -34,7 +35,7 @@ export interface ReclamationHost {
   /**
    * Inspect and, when eligible and admitted, remove the checkout without force. Rejects on Git failure.
    */
-  removeCheckout(request: CreatedWorktree, signal: AbortSignal, admit: () => boolean): Promise<boolean>
+  removeCheckout(request: CreatedWorktree, signal: AbortSignal, admit: () => boolean): Promise<RemovalOutcome>
 }
 
 /** The wire values cleanup reads from an observation; the service injects every owner, so each is always present. */
@@ -44,6 +45,8 @@ interface Attempt {
   readonly worktree: CreatedWorktree
   readonly revision: number
   status: WorktreeCleanup['status']
+  /** Why the `ignoredFiles` policy kept a `retained` checkout, or undefined. */
+  retention: WorktreeRetention | undefined
   cancelled: boolean
   done: Promise<void>
 }
@@ -118,7 +121,7 @@ export class WorktreeReclamation {
     if (revision !== null) await attempt.done
     // A cold Session without creations withdraws its placeholder while it settles.
     if (this.lifetime.signal.aborted || this.attempts.get(sessionId) !== attempt) return null
-    return { revision: attempt.revision, status: attempt.status }
+    return cleanupState(attempt)
   }
 
   /** Register attempts for the Session's own creations and return; every inspection runs in the background. */
@@ -130,7 +133,7 @@ export class WorktreeReclamation {
     if (owned !== undefined && owned.length === 0) return
     const attempt: Attempt = {
       worktree: owned?.[0]?.worktree ?? { path: '', branch: '', baseCommit: '', repositoryRoot: '' },
-      revision: ++this.revision, status: 'scheduled', cancelled: false, done: Promise.resolve(),
+      revision: ++this.revision, status: 'scheduled', retention: undefined, cancelled: false, done: Promise.resolve(),
     }
     this.attempts.set(sessionId, attempt)
     // run() settles every outcome into the attempt, so the task never rejects.
@@ -149,13 +152,13 @@ export class WorktreeReclamation {
         return
       }
       Object.assign(attempt, { worktree: candidate })
-      ctx.emit('worktree/cleanup', {
-        sessionId, path: candidate.path, cleanup: { revision: attempt.revision, status: attempt.status },
-      })
+      ctx.emit('worktree/cleanup', { sessionId, path: candidate.path, cleanup: cleanupState(attempt) })
       if (attempt.cancelled || !await this.unused(candidate, sessionId)) {
         attempt.status = 'retained'
       } else {
-        attempt.status = await this.remove(candidate, attempt) ? 'removed' : 'retained'
+        const outcome = await this.remove(candidate, attempt)
+        attempt.status = outcome.kind === 'removed' ? 'removed' : 'retained'
+        if (outcome.kind === 'ignored-files') attempt.retention = { reason: 'ignored-files', sample: outcome.sample }
       }
     } catch (error: unknown) {
       attempt.status = 'failed'
@@ -163,9 +166,7 @@ export class WorktreeReclamation {
         'Session %s archived; cleanup of its worktree %s failed and its branch was retained: %s', sessionId, attempt.worktree.path, error,
       )
     }
-    ctx.emit('worktree/cleanup', {
-      sessionId, path: attempt.worktree.path, cleanup: { revision: attempt.revision, status: attempt.status },
-    })
+    ctx.emit('worktree/cleanup', { sessionId, path: attempt.worktree.path, cleanup: cleanupState(attempt) })
   }
 
   /**
@@ -173,9 +174,9 @@ export class WorktreeReclamation {
    * competing operations settled. A Session has one attempt and unarchiving
    * awaits it, so removals of one path never overlap.
    */
-  private async remove(worktree: CreatedWorktree, attempt: Attempt): Promise<boolean> {
-    const operation = this.host.exclusiveCheckout(worktree.path, async () => {
-      if (attempt.cancelled || !await this.unused(worktree, undefined)) return false
+  private async remove(worktree: CreatedWorktree, attempt: Attempt): Promise<RemovalOutcome> {
+    const operation = this.host.exclusiveCheckout(worktree.path, async (): Promise<RemovalOutcome> => {
+      if (attempt.cancelled || !await this.unused(worktree, undefined)) return { kind: 'retained' }
       return await this.host.removeCheckout(worktree, this.lifetime.signal, () => !attempt.cancelled)
     })
     this.removing.set(worktree.path, operation.then(() => {}, () => {}))
@@ -241,6 +242,12 @@ export class WorktreeReclamation {
     }
     return { worktree: values.worktree, workingDirectory: values.workingDirectory }
   }
+}
+
+/** The state an attempt reports, with its retention only when the `ignoredFiles` policy kept the checkout. */
+function cleanupState(attempt: Attempt): WorktreeCleanup {
+  const { revision, status, retention } = attempt
+  return retention === undefined ? { revision, status } : { revision, status, retention }
 }
 
 /** The creations the Session made itself, not those a fork inherited. */
