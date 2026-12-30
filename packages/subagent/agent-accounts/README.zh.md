@@ -1,5 +1,5 @@
 ---
-description: "Host Service `ctx.agentAccounts`：产品子智能体提供方和 Claude Code 模型路由注册自己启动的 Claude Code 或 Codex CLI，Service 通过运行各 CLI 的官方状态命令读取登录状态，设置页显示结果；运行失败且 CLI 报告未登录时，提供方用登录命令解释这次失败。"
+description: "Host Service `ctx.agentAccounts`：产品子智能体提供方和 Claude Code 模型路由注册自己启动的 Claude Code、Codex 或 Antigravity CLI，Service 通过运行各 CLI 的官方状态命令读取登录状态，设置页显示结果；运行失败且 CLI 报告未登录时，提供方用登录命令解释这次失败。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-Claude Code 和 Codex 子智能体提供方以及 Claude Code 模型路由运行的厂商 CLI 各自保管登录。它们各自把自己的 CLI 注册到 `ctx.agentAccounts`，它运行 CLI 的只读状态命令（`claude auth status --json` 或 `codex login status`），只保留登录状态、登录方式和套餐名。设置页为每个 CLI 显示一张卡片。运行从不等待检查：运行失败且随后的检查报告未登录时，提供方报告 `AGENT_ACCOUNT_SIGNED_OUT` 和登录命令。Service 从不让 CLI 登录或退出，也从不读取凭据文件。
+Claude Code、Codex 和 Antigravity 子智能体提供方以及 Claude Code 模型路由运行的厂商 CLI 各自保管登录。它们各自把自己的 CLI 注册到 `ctx.agentAccounts`，它运行 CLI 的只读状态命令（`claude auth status --json`、`codex login status` 或 `agy login --status`），只保留登录状态、登录方式和套餐名。设置页为每个 CLI 显示一张卡片。运行从不等待检查：运行失败且随后的检查报告未登录时，提供方报告 `AGENT_ACCOUNT_SIGNED_OUT` 和登录命令。Service 从不让 CLI 登录或退出，也从不读取凭据文件。
 
 ## 目录
 
@@ -29,7 +29,7 @@ Claude Code 和 Codex 子智能体提供方以及 Claude Code 模型路由运行
 
 ### 何时选用
 
-CLI 自己让用户登录并保管凭据、dsh 只能询问它是否已登录的子智能体提供方或模型路由，应在此注册。[Claude Code](../subagent-claude-code/README.zh.md) 和 [Codex](../subagent-codex/README.zh.md) 提供方以及 [Claude Code 模型路由](../../llm/llm-claude-code/README.zh.md)都是如此。两个 Claude Code 插件都用 `@deepseek-ai/dsh-agent-accounts/claude-code` 入口中的 `ClaudeCodeAccount` 构建注册，它按 Agent SDK 的顺序解析可执行文件并解析 `claude auth status --json`；`claudeCodeExecutable(import.meta.url)` 从调用方所在的包解析 SDK。还要执行账号操作（例如从页面发起登录流程）的 CLI 应用插件改用 [`@deepseek-ai/dsh-cli-account`](../../connector/cli-account/README.zh.md)。
+CLI 自己让用户登录并保管凭据、dsh 只能询问它是否已登录的子智能体提供方或模型路由，应在此注册。[Claude Code](../subagent-claude-code/README.zh.md)、[Codex](../subagent-codex/README.zh.md) 和 [Antigravity](../subagent-antigravity/README.zh.md) 提供方以及 [Claude Code 模型路由](../../llm/llm-claude-code/README.zh.md)都是如此。两个 Claude Code 插件都用 `@deepseek-ai/dsh-agent-accounts/claude-code` 入口中的 `ClaudeCodeAccount` 构建注册，它按 Agent SDK 的顺序解析可执行文件并解析 `claude auth status --json`；`claudeCodeExecutable(import.meta.url)` 从调用方所在的包解析 SDK。还要执行账号操作（例如从页面发起登录流程）的 CLI 应用插件改用 [`@deepseek-ai/dsh-cli-account`](../../connector/cli-account/README.zh.md)。
 
 ### 最小配置
 
@@ -43,7 +43,7 @@ CLI 自己让用户登录并保管凭据、dsh 只能询问它是否已登录的
 | 字段 | 默认值 | 含义 |
 |---|---|---|
 | `statusTtlMs` | `60000` | 一个状态可回答设置页 `list()` 的时长，过后再次运行命令；`0` 表示每次读取都运行。`refresh(id)` 和失败的运行总是重新运行命令 |
-| `statusTimeoutMs` | `15000` | 一条状态命令的截止时间（毫秒），包括其进程范围的退出；到期仍未结束的命令被停止，并报告 `unknown` |
+| `statusTimeoutMs` | `15000` | 一次状态检查的截止时间（毫秒），包括查找 CLI、其状态命令以及进程范围的退出；到期仍未结束的检查被停止，并报告 `unknown` |
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-agent-accounts)列出所有可接受字段。低于最小值或高于 2147483647 的值会在加载时失败。
 
@@ -77,7 +77,7 @@ export function apply(ctx: Context): void {
 - `id` 是启动该 CLI 的插件实例名称：子智能体提供方名称，或 Claude Code 模型路由的 `llm-claude-code`。它必须唯一；以同一 `id` 再次注册会抛出 `AGENT_ACCOUNT_DUPLICATE`。Claude Code 子智能体和 Claude Code 模型路由使用不同的 id，各有一张卡片，因为它们各自以自己的可执行文件和环境运行该 CLI，使用的登录可能不同。
 - `product` 和 `loginCommand` 是设置页显示的内容，例如 `Claude Code` 和 `claude auth login`。Host 从不运行 `loginCommand`。
 - `configDirVariable` 是移动 CLI 配置文件夹（登录信息所在处）的变量名（`CLAUDE_CONFIG_DIR` 或 `CODEX_HOME`）。`customConfigDir` 表示提供方的运行环境是否设置了它。设置页只收到变量名和这个布尔值，从不收到文件夹路径，并提示用户在该变量取相同值的终端中登录。
-- `statusCommand()` 返回固定的 argv、提供方自己的环境变量条目和终止宽限时间。Service 把这些条目叠加在 subprocess 服务已清除凭据的父进程环境之上，与提供方的运行完全相同，因此状态描述的正是一次运行会使用的登录；值为 `undefined` 的条目会移除提供方的运行不继承的父进程变量。CLI 在当前平台未安装时返回 `undefined`。
+- `statusCommand()` 返回固定的 argv、提供方自己的环境变量条目和终止宽限时间。Service 把这些条目叠加在 subprocess 服务已清除凭据的父进程环境之上，与提供方的运行完全相同，因此状态描述的正是一次运行会使用的登录；值为 `undefined` 的条目会移除提供方的运行不继承的父进程变量。它可以是异步的，因此提供方可以像运行时那样查找可执行文件。CLI 未安装时返回 `undefined`。
 - `readStatus(output)` 把结束的命令归类为 `signed-in`（可带 `method` 和 `plan`）、`signed-out` 或 `unknown`，并且只用它识别的字段构造结果。
 
 `handle.explainFailure(cause, detail, signal)` 用于已经失败的运行。它等待一次在调用之后开始的状态检查，从不使用缓存的状态或已在运行的检查；只有这次检查报告 `signed-out` 时，它才返回带 `AGENT_ACCOUNT_SIGNED_OUT` 的 `AgentAccountError`，其 cause 为 `cause`，消息写明产品名和 `loginCommand`，并以 `detail` 结尾。状态为 `signed-in` 或 `unknown`、`dispose()` 之后，或 `signal` 先中止时，它返回 `undefined`，提供方保留原来的失败。提供方只对产品本身的失败调用它，不对无效输入、取消，或类别已排除未登录原因的失败（例如轮次上限）调用。`detail` 会到达模型，因此只包含可安全展示给模型的文本。成功的运行从不触发检查，因此误判可用配置的状态无法阻止运行。
@@ -86,7 +86,7 @@ export function apply(ctx: Context): void {
 
 一次检查运行命令时忽略 `stdin`，以用户主目录为工作目录，并把两路输出各收集至多 64 KiB。因此状态描述的是从主目录、以提供方环境看到的登录，可能与自带凭据的项目不同。在 `.claude/settings*.json` 中配置了 `env.ANTHROPIC_API_KEY`、`apiKeyHelper` 或 Bedrock 的 Claude Code 项目，或带自有密钥且未执行 `codex login` 的 Codex `model_provider`，运行正常，卡片却显示**未登录**。
 
-每个 CLI 至多运行一次检查，并至多再排队一次。`list()` 加入其中任意一次，或用比 `statusTtlMs` 更新的状态作答。`refresh(id)` 和 `explainFailure` 需要在调用之后开始的检查，因此它们加入已排队的那一次，或在运行中的检查之后排队一次。命令无法启动、在 `statusTimeoutMs` 之前没有结束、因信号结束或输出超过 64 KiB 时，检查报告 `unknown` 并记录一条警告，其中带 CLI 的 id 和原因（`spawn`、`timeout`、`cancelled`、`signal` 或 `too-large`）；`statusCommand()` 返回 `undefined` 或提供方方法抛出时也报告 `unknown`。关于错误的警告只给出错误的 `code`，例如 `spawn (ENOENT)`，从不给出其消息，因为消息可能引用本地路径。命令输出从不进入日志、Remote 或错误消息。
+每个 CLI 至多运行一次检查，并至多再排队一次。`list()` 加入其中任意一次，或用比 `statusTtlMs` 更新的状态作答。`refresh(id)` 和 `explainFailure` 需要在调用之后开始的检查，因此它们加入已排队的那一次，或在运行中的检查之后排队一次。命令无法启动、查找与命令未在 `statusTimeoutMs` 之前结束、因信号结束或输出超过 64 KiB 时，检查报告 `unknown` 并记录一条警告，其中带 CLI 的 id 和原因（`spawn`、`timeout`、`signal` 或 `too-large`）；因卸载而结束的检查报告 `unknown`，但不记录警告。`statusCommand()` 返回 `undefined` 或提供方方法抛出时也报告 `unknown`。关于错误的警告只给出错误的 `code`，例如 `spawn (ENOENT)`，从不给出其消息，因为消息可能引用本地路径。命令输出从不进入日志、Remote 或错误消息。
 
 ### `agentAccounts` Remote
 
@@ -118,7 +118,7 @@ Service 拥有每个注册的缓存状态、为它运行的那一次检查和排
 ## 延伸阅读
 
 - [子智能体包](../README.zh.md)——此包与产品提供方所属的分组。
-- [Claude Code 子智能体](../subagent-claude-code/README.zh.md)、[Codex 子智能体](../subagent-codex/README.zh.md)和 [Claude Code 模型路由](../../llm/llm-claude-code/README.zh.md)——注册自己 CLI 的插件。
+- [Claude Code 子智能体](../subagent-claude-code/README.zh.md)、[Codex 子智能体](../subagent-codex/README.zh.md)、[Antigravity 子智能体](../subagent-antigravity/README.zh.md)和 [Claude Code 模型路由](../../llm/llm-claude-code/README.zh.md)——注册自己 CLI 的插件。
 - [智能体账号设置](../../client/ui-settings-agent-accounts/README.zh.md)——基于 `agentAccounts` Remote 的设置页。
 - [Subprocess](../../subprocess/subprocess/README.zh.md)——启动每条状态命令并清除其父进程环境的运行时。
 - [CLI 账号](../../connector/cli-account/README.zh.md)——供在插件页执行账号操作的 CLI 应用插件使用的 Service。

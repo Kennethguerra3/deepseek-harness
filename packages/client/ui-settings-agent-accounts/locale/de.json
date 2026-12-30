@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Einstellungen für Agentenkonten",
-    "description": "Zeigt in den Einstellungen, ob die CLIs von Claude Code und Codex angemeldet sind und wie."
+    "description": "Zeigt in den Einstellungen, ob die CLIs von Claude Code, Codex und Antigravity angemeldet sind und wie."
   }
 }

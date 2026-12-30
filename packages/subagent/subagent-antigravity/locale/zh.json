@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Antigravity 子智能体",
+    "description": "将单个任务委派给本机安装的 Antigravity CLI。运行使用该 CLI 自己的登录和设置；请先在终端运行一次 `agy login` 登录。默认以只读方式运行。为该 CLI 配置的钩子仍会执行，只读运行时也不例外。"
+  }
+}

@@ -276,6 +276,23 @@ describe('AgentAccounts', () => {
       return view.accounts[0]!.status
     }
 
+    it('when the lookup behind an asynchronous command finds nothing or fails', async () => {
+      const { accounts, warn, subprocess } = await failing()
+      const statusCommand = vi.fn((_signal: AbortSignal) => Promise.resolve(undefined))
+      const missing = accounts.register(provider(ID, { statusCommand }).value)
+      expect(status(await accounts.list())).toEqual({ state: 'unknown' })
+      expect(statusCommand).toHaveBeenCalledWith(expect.any(AbortSignal))
+      expect(warn).toHaveBeenLastCalledWith(
+        'agentAccounts: %s status check failed: %s', ID, 'the executable is not installed for this platform',
+      )
+      missing.dispose()
+      const failure = Object.assign(new Error('lookup failed in /home/person'), { code: 'LOOKUP_FAILED' })
+      accounts.register(provider(ID, { statusCommand: () => Promise.reject(failure) }).value)
+      expect(status(await accounts.list())).toEqual({ state: 'unknown' })
+      expect(warn).toHaveBeenLastCalledWith('agentAccounts: %s status check failed: %s', ID, 'check (LOOKUP_FAILED)')
+      expect(subprocess.processes).toHaveLength(0)
+    })
+
     it('when the executable is missing or the provider cannot build its command or parse the output', async () => {
       const { accounts, warn, subprocess } = await failing()
       const missing = accounts.register(provider(ID, { statusCommand: () => undefined }).value)
@@ -358,16 +375,41 @@ describe('AgentAccounts', () => {
       const unloaded = new AbortController()
       unloaded.abort(new Error('registry disposed'))
       subprocess.respond = () => {}
-      const command = provider().value.statusCommand()!
+      const { statusCommand } = provider()
       const ownExit = vi.fn()
-      await expect(runStatusCommand(subprocess, command, 1_000, unloaded.signal, ownExit)).resolves.toEqual({
+      await expect(runStatusCommand(subprocess, statusCommand, 1_000, unloaded.signal, ownExit)).resolves.toEqual({
         kind: 'failed', reason: 'cancelled',
       })
+      expect(statusCommand).not.toHaveBeenCalled()
       expect(subprocess.processes).toHaveLength(0)
       expect(ownExit).not.toHaveBeenCalled()
     })
 
-    it('when the registry unloads during the check', async () => {
+    it('when the lookup of the executable exceeds the deadline, even one that ignores its signal', async () => {
+      const { accounts, warn, subprocess } = await failing({ statusTimeoutMs: 20 })
+      const statusCommand = vi.fn((_signal: AbortSignal) => new Promise<undefined>(() => {}))
+      accounts.register(provider(ID, { statusCommand }).value)
+      expect(status(await accounts.list())).toEqual({ state: 'unknown' })
+      expect(warn).toHaveBeenLastCalledWith('agentAccounts: %s status check failed: %s', ID, 'timeout')
+      expect(statusCommand.mock.calls[0]![0].aborted).toBe(true)
+      expect(subprocess.processes).toHaveLength(0)
+    })
+
+    it('without a log entry when the registry unloads during the lookup', async () => {
+      const { accounts, warn, subprocess, fiber } = await failing()
+      const statusCommand = vi.fn((signal: AbortSignal) => new Promise<undefined>((_resolve, reject) => {
+        signal.addEventListener('abort', () => { reject(new Error('lookup aborted')) })
+      }))
+      accounts.register(provider(ID, { statusCommand }).value)
+      const listed = accounts.list()
+      await vi.waitFor(() => { expect(statusCommand).toHaveBeenCalled() })
+      await fiber.dispose()
+      expect(status(await listed)).toEqual({ state: 'unknown' })
+      expect(warn).not.toHaveBeenCalled()
+      expect(subprocess.processes).toHaveLength(0)
+    })
+
+    it('without a log entry when the registry unloads during the command', async () => {
       const { accounts, warn, subprocess, fiber } = await failing()
       accounts.register(provider().value)
       subprocess.respond = () => {}
@@ -375,7 +417,7 @@ describe('AgentAccounts', () => {
       await vi.waitFor(() => { expect(subprocess.processes).toHaveLength(1) })
       await fiber.dispose()
       expect(status(await listed)).toEqual({ state: 'unknown' })
-      expect(warn).toHaveBeenLastCalledWith('agentAccounts: %s status check failed: %s', ID, 'cancelled')
+      expect(warn).not.toHaveBeenCalled()
     })
   })
 

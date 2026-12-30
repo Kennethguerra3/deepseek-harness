@@ -1,0 +1,23 @@
+# Add a read-only and an editing Antigravity provider with their one-shot tools
+# to the shipped composition. The model is told not to call them; the scenario
+# pins both assembled request schemas without starting the Antigravity CLI.
+- insert:
+    - id: subagent-antigravity
+      name: '@deepseek-ai/dsh-subagent-antigravity'
+    - id: subagent-antigravity-edits
+      name: '@deepseek-ai/dsh-subagent-antigravity'
+      config:
+        providerName: antigravity-edits
+        mode: accept-edits
+    - id: tool-subagent-antigravity
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: antigravity
+        toolName: subagent_antigravity
+        maxDepth: provider-managed
+    - id: tool-subagent-antigravity-edits
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: antigravity-edits
+        toolName: subagent_antigravity_edits
+        maxDepth: provider-managed

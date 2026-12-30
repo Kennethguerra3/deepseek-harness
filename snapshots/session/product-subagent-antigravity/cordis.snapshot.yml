@@ -1,0 +1,38 @@
+# Keyless twin of cordis.yml: keep both providers and tools while replacing only
+# the external model adapter.
+- id: llm-deepseek
+  name: '@deepseek-ai/dsh-llm-deepseek-api-key'
+  disabled: true
+
+- id: plugin-package-inventory-deepseek
+  disabled: true
+
+- insert:
+    - id: llm-replay
+      name: '@deepseek-ai/dsh-llm-replay'
+      config:
+        providers:
+          - id: deepseek-official
+            name: DeepSeek
+            models:
+              - id: deepseek-v4-flash
+              - id: deepseek-v4-pro
+    - id: subagent-antigravity
+      name: '@deepseek-ai/dsh-subagent-antigravity'
+    - id: subagent-antigravity-edits
+      name: '@deepseek-ai/dsh-subagent-antigravity'
+      config:
+        providerName: antigravity-edits
+        mode: accept-edits
+    - id: tool-subagent-antigravity
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: antigravity
+        toolName: subagent_antigravity
+        maxDepth: provider-managed
+    - id: tool-subagent-antigravity-edits
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: antigravity-edits
+        toolName: subagent_antigravity_edits
+        maxDepth: provider-managed

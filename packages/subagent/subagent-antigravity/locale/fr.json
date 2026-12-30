@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Sous-agent Antigravity",
+    "description": "Délègue une tâche à la CLI Antigravity installée sur cet ordinateur. Les exécutions utilisent sa propre connexion et ses propres paramètres ; connectez-vous une fois avec `agy login` dans un terminal. Par défaut, les exécutions sont en lecture seule. Les hooks configurés pour cette CLI s’exécutent quand même, y compris en lecture seule."
+  }
+}

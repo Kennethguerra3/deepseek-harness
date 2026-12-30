@@ -1,0 +1,41 @@
+# Antigravity providers and tools over the shipped headless profile.
+# No model or product process starts in this test.
+- id: headless-startup
+  disabled: true
+
+- id: headless-runner
+  disabled: true
+
+- insert:
+    - id: fixture
+      name: './fixture.ts'
+
+    - id: subagent-antigravity
+      name: '@deepseek-ai/dsh-subagent-antigravity'
+
+    - id: subagent-antigravity-edits
+      name: '@deepseek-ai/dsh-subagent-antigravity'
+      config:
+        providerName: antigravity-edits
+        model: gemini-helium-low
+        mode: accept-edits
+
+    - id: tool-subagent-antigravity
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: antigravity
+        toolName: subagent_antigravity
+        maxDepth: 'provider-managed'
+
+    - id: tool-subagent-antigravity-edits
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: antigravity-edits
+        toolName: subagent_antigravity_edits
+        maxDepth: 'provider-managed'
+
+- id: sandbox-policy
+  inject: []
+  config:
+    mode: !!js process.env.DSH_PERMISSION_MODE ?? 'workspace-write'
+    workspaceRoot: !!js process.cwd()

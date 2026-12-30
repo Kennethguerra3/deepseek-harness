@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Antigravity subagent",
+    "description": "Delegate one task to the Antigravity CLI installed on this computer. Runs use its own sign-in and settings; sign in once with `agy login` in a terminal. Runs are read-only by default. Hooks configured for that CLI still run, even in read-only runs."
+  }
+}

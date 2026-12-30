@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Subagente Antigravity",
+    "description": "Delega uma tarefa à CLI do Antigravity instalada neste computador. As execuções usam a sessão e as configurações da própria CLI; inicie sessão uma vez com `agy login` em um terminal. Por padrão, as execuções são somente leitura. Os hooks configurados nessa CLI continuam sendo executados, mesmo em modo somente leitura."
+  }
+}

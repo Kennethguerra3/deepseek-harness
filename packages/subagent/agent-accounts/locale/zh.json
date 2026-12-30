@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "智能体 CLI 账号",
-    "description": "显示 Claude Code 和 Codex 是否已登录，并在未登录时子智能体运行失败后给出登录命令。"
+    "description": "显示 Claude Code、Codex 和 Antigravity 是否已登录，并在未登录时子智能体运行失败后给出登录命令。"
   }
 }

@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-打开**设置**并选择**智能体账号**，即可查看 dsh 子智能体和模型路由背后的 Claude Code 和 Codex CLI 是否已登录，以及是通过订阅（CLI 报告套餐名时一并显示）还是 API 密钥登录。未登录的 CLI 会显示要在终端运行的命令；页面从不让 CLI 登录或退出。在**设置 → 模型**中，**Claude Code（订阅）** 卡片开启和关闭该模型路由并显示其登录状态。两者都需要 Host 提供 [`@deepseek-ai/dsh-agent-accounts`](../../subagent/agent-accounts/README.zh.md) 的 `agentAccounts` Remote；开关只属于所有者。
+打开**设置**并选择**智能体账号**，即可查看 dsh 子智能体和模型路由背后的 Claude Code、Codex 和 Antigravity CLI 是否已登录，以及是通过订阅（CLI 报告套餐名时一并显示）还是 API 密钥登录。未登录的 CLI 会显示要在终端运行的命令；页面从不让 CLI 登录或退出。在**设置 → 模型**中，**Claude Code（订阅）** 卡片开启和关闭该模型路由并显示其登录状态。两者都需要 Host 提供 [`@deepseek-ai/dsh-agent-accounts`](../../subagent/agent-accounts/README.zh.md) 的 `agentAccounts` Remote；开关只属于所有者。
 
 ## 目录
 

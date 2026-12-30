@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Настройки учётных записей агентов",
-    "description": "Показывает в настройках, выполнен ли вход в CLI Claude Code и Codex и каким способом."
+    "description": "Показывает в настройках, выполнен ли вход в CLI Claude Code, Codex и Antigravity и каким способом."
   }
 }

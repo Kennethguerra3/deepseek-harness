@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Open **Settings** and select **Agent accounts** to see whether the Claude Code and Codex CLIs behind dsh's subagents and model routes are signed in, by subscription (with the plan name when the CLI reports one) or by API key. A CLI that is not signed in shows the command to run in a terminal; the page never signs a CLI in or out. On **Settings → Models**, the **Claude Code (subscription)** card turns that model route on and off and shows its sign-in. Both need the Host's `agentAccounts` Remote from [`@deepseek-ai/dsh-agent-accounts`](../../subagent/agent-accounts/README.md); the switch is the owner's.
+Open **Settings** and select **Agent accounts** to see whether the Claude Code, Codex, and Antigravity CLIs behind dsh's subagents and model routes are signed in, by subscription (with the plan name when the CLI reports one) or by API key. A CLI that is not signed in shows the command to run in a terminal; the page never signs a CLI in or out. On **Settings → Models**, the **Claude Code (subscription)** card turns that model route on and off and shows its sign-in. Both need the Host's `agentAccounts` Remote from [`@deepseek-ai/dsh-agent-accounts`](../../subagent/agent-accounts/README.md); the switch is the owner's.
 
 ## Table of Contents
 

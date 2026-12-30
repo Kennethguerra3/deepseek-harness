@@ -33,7 +33,7 @@ declare module '@deepseek-ai/cordis' {
 export interface Config {
   /** Milliseconds a status answers later reads before the next read runs the status command again; 0 keeps none. */
   statusTtlMs: number
-  /** Deadline in milliseconds of one status command, including its process exit. */
+  /** Deadline in milliseconds of one status check: the lookup of the CLI, its status command, and the process exit. */
   statusTimeoutMs: number
 }
 
@@ -205,24 +205,27 @@ export default class AgentAccounts extends TypertRemoteService {
     return owned
   }
 
-  /** Run the status command once; every failure reports `unknown` and logs a reason that names no output or path. */
+  /**
+   * Run the status command once; every failure reports `unknown` and logs a reason that names no output or path. A check
+   * that unloading ended is no failure and logs nothing.
+   */
   private async check(provider: AgentCliAccountProvider): Promise<AgentAccountStatus> {
     const fail = (reason: string): AgentAccountStatus => {
       this.ctx.logger.warn('agentAccounts: %s status check failed: %s', provider.id, reason)
       return { state: 'unknown' }
     }
     try {
-      const command = provider.statusCommand()
-      if (command === undefined) return fail('the executable is not installed for this platform')
       const result = await runStatusCommand(
-        this.ctx.subprocess, command, this.config.statusTimeoutMs, this.lifetime.signal,
+        this.ctx.subprocess, signal => provider.statusCommand(signal), this.config.statusTimeoutMs, this.lifetime.signal,
         (exit) => {
           void this.own(exit).catch((error: unknown) => {
             this.ctx.logger.warn('agentAccounts: %s status command may still run: %s', provider.id, failureCode(error))
           })
         },
       )
+      if (result.kind === 'not-installed') return fail('the executable is not installed for this platform')
       if (result.kind === 'failed') {
+        if (result.reason === 'cancelled') return { state: 'unknown' }
         return fail(result.error === undefined ? result.reason : `${result.reason} (${failureCode(result.error)})`)
       }
       return provider.readStatus(result.output)

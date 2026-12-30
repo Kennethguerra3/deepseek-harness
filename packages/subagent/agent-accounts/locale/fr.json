@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Comptes des CLI d’agent",
-    "description": "Indique si Claude Code et Codex sont connectés et donne la commande de connexion lorsque l’exécution d’un sous-agent échoue sans connexion."
+    "description": "Indique si Claude Code, Codex et Antigravity sont connectés et donne la commande de connexion lorsque l’exécution d’un sous-agent échoue sans connexion."
   }
 }

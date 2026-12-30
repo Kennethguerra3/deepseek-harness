@@ -1,0 +1,82 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/subagent/subagent-antigravity/README.md
+/:
+  en: 1ead19acaca3a96c
+  zh: 62b368b5c15e82a3
+/deepseek-ai-dsh-subagent-antigravity:
+  en: 0c571ec105eba26b
+  zh: 1e4426426d025d48
+/deepseek-ai-dsh-subagent-antigravity/summary:
+  en: 75effa7def19c80c
+  zh: 54fb21bc544849fb
+/deepseek-ai-dsh-subagent-antigravity/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-subagent-antigravity/use-this-package:
+  en: f69f6b5af83a1ceb
+  zh: 2dde89d5823ed9d0
+/deepseek-ai-dsh-subagent-antigravity/use-this-package/installing-the-bundle:
+  en: b270a195695f3f5b
+  zh: 13e37b12bbe49ae6
+/deepseek-ai-dsh-subagent-antigravity/use-this-package/configuration:
+  en: bad76fe23e69c860
+  zh: 073246f409449624
+/deepseek-ai-dsh-subagent-antigravity/use-this-package/permissions:
+  en: 7d5f2fe9d665cfc6
+  zh: 6095a73b607765a0
+/deepseek-ai-dsh-subagent-antigravity/use-this-package/what-you-get:
+  en: c26be33c79ce0328
+  zh: c02cf1615797e68a
+/deepseek-ai-dsh-subagent-antigravity/use-this-package/failure-and-recovery:
+  en: 2c91790ef73a2fb4
+  zh: 41ed7902d85a1e3a
+/deepseek-ai-dsh-subagent-antigravity/understand-the-implementation:
+  en: 42b15ac6321706aa
+  zh: 4ed0861911abaf5d
+/deepseek-ai-dsh-subagent-antigravity/understand-the-implementation/design-concept:
+  en: e92ee35609733a1a
+  zh: 6280a1a79f5e5470
+/deepseek-ai-dsh-subagent-antigravity/understand-the-implementation/source-map:
+  en: 335385841184e2f3
+  zh: 6bdc35f97565d74c
+/deepseek-ai-dsh-subagent-antigravity/understand-the-implementation/run-flow:
+  en: 84241b3352521245
+  zh: 186d49366e394bb3
+/deepseek-ai-dsh-subagent-antigravity/further-exploration:
+  en: 156211d4aa66c912
+  zh: f5a7307c833ca4d1
+/deepseek-ai-dsh-subagent-antigravity/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-subagent-antigravity/model-experience/child-request:
+  en: 1796fa78833bfc2b
+  zh: d925d4c0d6c46552
+/deepseek-ai-dsh-subagent-antigravity/model-experience/child-request/what-the-model-sees:
+  en: 8929700b25314e68
+  zh: 56a2aa3a7e10a050
+/deepseek-ai-dsh-subagent-antigravity/model-experience/child-request/token-effect:
+  en: 6d645a74b4604ba6
+  zh: e2fa63149f5e9303
+/deepseek-ai-dsh-subagent-antigravity/model-experience/child-request/kv-cache-effect:
+  en: d3a95f88e7ed4964
+  zh: 2053091919a72e7b
+/deepseek-ai-dsh-subagent-antigravity/model-experience/parent-scheduling-and-results-indirectly:
+  en: 4c391bb16e3cd380
+  zh: ab3847efe35fa6dc
+/deepseek-ai-dsh-subagent-antigravity/model-experience/parent-scheduling-and-results-indirectly/what-the-model-sees:
+  en: f0ae0dd551b52d1e
+  zh: 3298d9384ca087d2
+/deepseek-ai-dsh-subagent-antigravity/model-experience/parent-scheduling-and-results-indirectly/token-effect:
+  en: 420da6999b186f4a
+  zh: cea1b037a02ff608
+/deepseek-ai-dsh-subagent-antigravity/model-experience/parent-scheduling-and-results-indirectly/kv-cache-effect:
+  en: 32dae6d50ece0d8a
+  zh: f0a90cbf822f46c6
+/deepseek-ai-dsh-subagent-antigravity/known-limitations-and-deferred-work:
+  en: 5a24547a24326492
+  zh: a8500a664aee8504
+/deepseek-ai-dsh-subagent-antigravity/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: bd8a8936229e035e

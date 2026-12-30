@@ -86,11 +86,14 @@ export interface AgentCliAccountProvider {
    */
   readonly customConfigDir: boolean
   /**
-   * Build the status command; the registry calls it once per check, before it starts a process.
+   * Build the status command; the registry calls it once per check, before it starts a process. A provider that looks
+   * its executable up for each run looks it up here the same way, so the check asks the CLI a run would start.
+   * @param signal - aborted when the registry unloads or the check's deadline elapses, which end the wait for this
+   *   lookup too.
    * @returns the fixed command, or undefined when the CLI's executable is not installed for this platform; the check
    *   then reports `unknown`.
    */
-  statusCommand(): AgentCliStatusCommand | undefined
+  statusCommand(signal: AbortSignal): AgentCliStatusCommand | undefined | Promise<AgentCliStatusCommand | undefined>
   /**
    * Classify one finished status command; the registry calls it once per check, after the process has exited. A throw
    * is a provider defect: the check reports `unknown` and logs only the error's `code`.

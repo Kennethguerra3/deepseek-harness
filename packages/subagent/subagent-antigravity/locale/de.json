@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Antigravity-Subagent",
+    "description": "Delegiert eine Aufgabe an die auf diesem Computer installierte Antigravity CLI. Ausführungen nutzen deren eigene Anmeldung und Einstellungen; melden Sie sich einmal mit `agy login` in einem Terminal an. Standardmäßig sind Ausführungen schreibgeschützt. Für diese CLI konfigurierte Hooks werden auch bei schreibgeschützten Ausführungen ausgeführt."
+  }
+}
