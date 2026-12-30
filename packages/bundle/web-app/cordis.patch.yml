@@ -563,6 +563,12 @@
     - id: ui-settings-session-log
       name: '@deepseek-ai/dsh-client-ui-settings-session-log'
 
+    # The Keep the computer awake switch in General settings and its state
+    # line, over the base bundle's power-inhibit entry and the powerInhibitUi
+    # Remote; without that entry the row is absent.
+    - id: ui-settings-power
+      name: '@deepseek-ai/dsh-client-ui-settings-power'
+
     # DeepSeek chat import: the owner-only upload route and the General
     # settings row that opens the import dialog. An archive is staged in the
     # cache directory while it is imported; a patch that replaces this config

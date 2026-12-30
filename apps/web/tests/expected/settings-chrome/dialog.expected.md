@@ -5,6 +5,7 @@
     - button "模型"
     - button "Agent 预设"
     - button "远程连接"
+    - button "智能体账号"
   - button "打开配置文件"
   - button "关闭"
   - heading "通用设置" [level=2]
@@ -42,6 +43,13 @@
     - text: 快捷键
     - paragraph: 查看和编辑当前可用的快捷键和输入操作
     - button "编辑快捷键"
+    - text: 保持电脑唤醒 有会话正在运行时，dsh 会阻止它所在的电脑进入睡眠。屏幕仍可关闭。
+    - switch "有会话运行时保持电脑唤醒"
+  - region "通知":
+    - heading "通知" [level=3]
+    - text: 浏览器通知 此标签页在后台时，会话完成、失败或需要你回复时，显示包含会话标题的通知
+    - status: 浏览器已阻止此网站的通知。请在浏览器的网站设置中允许通知，然后重新开启
+    - switch "显示浏览器通知"
   - region "数据管理":
     - heading "数据管理" [level=3]
     - text: 在使用官方模型 API 时上传 Session Log 帮助改进 DeepSeek 模型与产品

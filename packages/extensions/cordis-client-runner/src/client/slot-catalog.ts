@@ -5622,6 +5622,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [
       'client-ui-chat LinkOpeningRow id \'link-opening\'',
       'client-ui-conversation EnterBehaviorRow id \'composer-enter\'',
+      'client-ui-settings-power PowerRow',
       'client-ui-shortcuts ShortcutsRow id \'shortcuts\'',
     ],
     replaceRisk: 'none',
@@ -5679,7 +5680,9 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     hookContext: '',
     slotInject: '',
     declaredBy: 'an entry in \'settings.general.group\' (client-ui-settings-general), so it exists while that entry is mounted',
-    occupants: [],
+    occupants: [
+      'client-ui-session-status BrowserAttentionRow id \'browser-notifications\'',
+    ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'settings.general.group.notifications.item\', () => ctx.slots.register(\n      { name: \'settings.general.group.notifications.item\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
     source: 'packages/client/ui-settings/src/client/contract/slots.ts:106',
@@ -5972,7 +5975,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     slotInject: '',
     declaredBy: 'an entry in \'settings.section\' (client-ui-settings-models), so it exists while that entry is mounted',
     occupants: [
-      'client-ui-settings-agent-accounts ClaudeCodeRouteCard id \'claude-code\'',
+      'client-ui-settings-agent-accounts SubscriptionsSection id \'subscriptions\'',
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'settings.models.account-routes\', () => ctx.slots.register(\n      { name: \'settings.models.account-routes\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',

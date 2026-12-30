@@ -274,6 +274,25 @@
     - id: agent-accounts
       name: '@deepseek-ai/dsh-agent-accounts'
 
+    # Lists every agent CLI that official bundles run in Settings, with its
+    # sign-in status, while their plugins are off; a loaded plugin of the same
+    # product takes the CLI's place. It runs only read-only status commands.
+    - id: agent-cli-catalog
+      name: '@deepseek-ai/dsh-agent-cli-catalog'
+
+    # Keeps the computer where dsh runs out of automatic sleep while an agent
+    # runs and waits for no person. Off by default because it costs laptop
+    # battery; the General settings switch writes `enabled`. The native row
+    # registers the platform backend (Win32 power request, caffeinate,
+    # systemd-inhibit); without it the hold reports `unsupported`.
+    - id: power-inhibit
+      name: '@deepseek-ai/dsh-power-inhibit'
+      config:
+        enabled: false
+
+    - id: power-inhibit-native
+      name: '@deepseek-ai/dsh-power-inhibit-native'
+
     # Every shipped CLI mode starts with the same file-effect boundary.
     # The environment remains an explicit deployment override; otherwise fresh
     # sessions pin workspace-write + ask through the permission service below.

@@ -1344,6 +1344,7 @@ describe('web e2e: plugin manager', () => {
       ['@deepseek-ai/dsh-experimental-plugin-market-bundle', 'false'],
       ['@deepseek-ai/dsh-experimental-auto-review', 'false'],
       ['@deepseek-ai/dsh-experimental-forge-bundle', 'false'],
+      ['@deepseek-ai/dsh-llm-claude-code', 'false'],
       ['@deepseek-ai/dsh-client-ui-connectors', 'false'],
       ['@deepseek-ai/dsh-experimental-inspector-profile', 'false'],
       ['@deepseek-ai/dsh-timeline', 'false'],
@@ -1352,6 +1353,10 @@ describe('web e2e: plugin manager', () => {
       ['@deepseek-ai/dsh-experimental-session-titles-bundle', 'false'],
       ['@deepseek-ai/dsh-experimental-badge-skill-bundle', 'false'],
       ['@deepseek-ai/dsh-session-auto-resume', 'false'],
+      ['@deepseek-ai/dsh-subagent-antigravity', 'false'],
+      ['@deepseek-ai/dsh-subagent-acp-agents', 'false'],
+      ['@deepseek-ai/dsh-llm-agent-cli', 'false'],
+      ['@deepseek-ai/dsh-llm-codex', 'false'],
       ['@deepseek-ai/dsh-subagent-codex', 'false'],
       ['@deepseek-ai/dsh-subagent-claude-code', 'false'],
     ])

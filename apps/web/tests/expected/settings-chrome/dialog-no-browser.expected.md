@@ -5,6 +5,7 @@
     - button "Models"
     - button "Agent presets"
     - button "Remote connection"
+    - button "Agent accounts"
   - button "Open configuration file"
   - button "Close"
   - heading "General" [level=2]
@@ -42,6 +43,13 @@
     - text: Keyboard shortcuts
     - paragraph: View and edit available shortcuts and input actions
     - button "Edit shortcuts"
+    - text: Keep the computer awake While a session is running, dsh stops the computer where it runs from going to sleep. The screen can still turn off.
+    - switch "Keep the computer awake while sessions run"
+  - region "Notifications":
+    - heading "Notifications" [level=3]
+    - text: Browser notifications Show a notification with the session title when a session finishes, fails, or needs your answer while this tab is in the background.
+    - status: The browser is blocking notifications for this site. Allow them in the browser's site settings, then turn this on again.
+    - switch "Show browser notifications"
   - region "Data management":
     - heading "Data management" [level=3]
     - text: Upload session log when using the official model API Help improve DeepSeek models and products.

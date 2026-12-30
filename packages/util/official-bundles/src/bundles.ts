@@ -85,6 +85,7 @@ export const OPTIONAL_BUNDLES = [
   '@deepseek-ai/dsh-client-ui-connectors',
   '@deepseek-ai/dsh-client-ui-exec-host',
   '@deepseek-ai/dsh-llm-claude-code',
+  '@deepseek-ai/dsh-llm-agent-cli',
   '@deepseek-ai/dsh-subagent-antigravity',
   '@deepseek-ai/dsh-subagent-acp-agents',
 ] as const satisfies readonly string[]
@@ -93,6 +94,8 @@ export const OPTIONAL_BUNDLES = [
 export const ON_DEMAND_BUNDLES = [
   '@deepseek-ai/dsh-subagent-claude-code',
   '@deepseek-ai/dsh-subagent-codex',
+  // The Codex model route depends on the Codex subagent package and its native Codex, so it installs on demand too.
+  '@deepseek-ai/dsh-llm-codex',
 ] as const satisfies readonly string[]
 
 /**

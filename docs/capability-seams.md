@@ -51,11 +51,15 @@ flowchart LR
   pkg_cli_account["cli-account"]
   svc_cliAccounts["ctx.cliAccounts<br/>Vendor CLIs and accounts of CLI app plugins"]
   pkg_agent_accounts["agent-accounts"]
-  svc_agentAccounts["ctx.agentAccounts<br/>Sign-in status of product subagent CLIs"]
+  svc_agentAccounts["ctx.agentAccounts<br/>Sign-in status of agent CLIs"]
   pkg_subagent_claude_code["subagent-claude-code"]
   pkg_subagent_codex["subagent-codex"]
   pkg_subagent_antigravity["subagent-antigravity"]
   pkg_subagent_acp_agents["subagent-acp-agents"]
+  pkg_llm_claude_code["llm-claude-code"]
+  pkg_llm_agent_cli["llm-agent-cli"]
+  pkg_llm_codex["llm-codex"]
+  pkg_agent_cli_catalog["agent-cli-catalog"]
   pkg_client_ui_settings_agent_accounts["client-ui-settings-agent-accounts"]
   pkg_client_ui_connectors["client-ui-connectors"]
   svc_connectors["ctx.connectors<br/>Custom MCP servers on the Connectors tab"]
@@ -240,6 +244,11 @@ flowchart LR
   pkg_host_product_telemetry_otel["host-product-telemetry-otel"]
   pkg_session_telemetry_otel["session-telemetry-otel"]
   svc_productTelemetry["ctx.productTelemetry<br/>Product usage event sender"]
+  pkg_power_inhibit["power-inhibit"]
+  svc_powerInhibit["ctx.powerInhibit<br/>Sleep hold during agent runs"]
+  pkg_power_inhibit_native["power-inhibit-native"]
+  pkg_client_ui_settings_power["client-ui-settings-power"]
+  svc_powerInhibitUi["ctx.powerInhibitUi<br/>Sleep hold settings Remote"]
   pkg_session_telemetry["session-telemetry"]
   svc_sessionTelemetry["ctx.sessionTelemetry<br/>Session telemetry seam"]
   pkg_storage["storage"]
@@ -445,6 +454,7 @@ flowchart LR
   pkg_client_ui_im_connector --> svc_imConnectorController
   pkg_client_ui_plugin_manager --> svc_pluginRegistryProbe
   pkg_client_ui_session_status --> svc_sessionStatus
+  pkg_client_ui_settings_power --> svc_powerInhibitUi
   pkg_client_ui_sidechat --> svc_sidechat
   pkg_client_ui_worktree --> svc_worktreeUi
   pkg_command_feedback --> svc_sessionFeedback
@@ -539,6 +549,8 @@ flowchart LR
   pkg_plugin_market --> svc_pluginMarket
   pkg_plugin_package_inventory_deepseek --> svc_deepseekLlmApiExtensions
   pkg_plugin_recommendations --> svc_pluginRecommendations
+  pkg_power_inhibit --> svc_powerInhibit
+  pkg_power_inhibit_native --> svc_powerInhibit
   pkg_ptc_runtime --> svc_ptcRuntime
   pkg_ptc_runtime_node --> svc_ptcRuntime
   pkg_pwsh_local --> svc_shell
@@ -621,7 +633,11 @@ flowchart LR
   pkg_workspace_changes --> svc_workspaceChanges
   svc_actionCards --> pkg_client_ui_action_cards
   svc_actionCards --> pkg_creation_recommendations
+  svc_agentAccounts --> pkg_agent_cli_catalog
   svc_agentAccounts --> pkg_client_ui_settings_agent_accounts
+  svc_agentAccounts --> pkg_llm_agent_cli
+  svc_agentAccounts --> pkg_llm_claude_code
+  svc_agentAccounts --> pkg_llm_codex
   svc_agentAccounts --> pkg_subagent_acp_agents
   svc_agentAccounts --> pkg_subagent_antigravity
   svc_agentAccounts --> pkg_subagent_claude_code
@@ -727,6 +743,7 @@ flowchart LR
   svc_pluginMarket --> pkg_plugin_market
   svc_pluginRecommendations --> pkg_client_ui_plugin_recommendations
   svc_pluginRegistryProbe --> pkg_client_ui_plugin_manager
+  svc_powerInhibit --> pkg_client_ui_settings_power
   svc_profileContext --> pkg_plugin_manager
   svc_ptcRuntime --> pkg_tool_registry_ptc
   svc_remoteAccess --> pkg_api_gateway
@@ -870,7 +887,7 @@ flowchart LR
 | `ctx.pluginManager` | `core` | [`plugin-manager`](../packages/boot/plugin-manager) | - | [`plugin-manager`](../packages/boot/plugin-manager) | - | Shares profile package operations with the CLI and reports persisted and running state to Web and agent callers. |
 | `ctx.connectorAccounts` | `service` | [`client-ui-connector-account`](../packages/client/ui-connector-account) | - | - | - | Holds the accounts CLI app plugins and MCP connectors register and serves their Host-computed displays to the Plugins page through one Remote; authorization pages and notices stay in the browser that started the operation. |
 | `ctx.cliAccounts` | `service` | [`cli-account`](../packages/connector/cli-account) | - | - | - | Holds what each CLI app plugin registers: adds the CLI's absolute path to required runtime context, runs the plugin's account operations one at a time through bounded commands, and registers the account with `ctx.connectorAccounts` while that registry is loaded. |
-| `ctx.agentAccounts` | `service` | [`agent-accounts`](../packages/subagent/agent-accounts) | - | [`subagent-claude-code`](../packages/subagent/subagent-claude-code), [`subagent-codex`](../packages/subagent/subagent-codex), [`subagent-antigravity`](../packages/subagent/subagent-antigravity), [`subagent-acp-agents`](../packages/subagent/subagent-acp-agents), [`client-ui-settings-agent-accounts`](../packages/client/ui-settings-agent-accounts) | - | Runs the read-only status command of each Claude Code, Codex, or Antigravity CLI a product subagent provider registers, serves the result to Settings through one owner-only Remote, and explains a failed run with the sign-in command when a new check reports no sign-in; it never signs a CLI in or out. |
+| `ctx.agentAccounts` | `service` | [`agent-accounts`](../packages/subagent/agent-accounts) | - | [`subagent-claude-code`](../packages/subagent/subagent-claude-code), [`subagent-codex`](../packages/subagent/subagent-codex), [`subagent-antigravity`](../packages/subagent/subagent-antigravity), [`subagent-acp-agents`](../packages/subagent/subagent-acp-agents), [`llm-claude-code`](../packages/llm/llm-claude-code), [`llm-agent-cli`](../packages/llm/llm-agent-cli), [`llm-codex`](../packages/llm/llm-codex), [`agent-cli-catalog`](../packages/subagent/agent-cli-catalog), [`client-ui-settings-agent-accounts`](../packages/client/ui-settings-agent-accounts) | - | Runs the read-only status command of each agent CLI that a product subagent provider or a model route over an agent CLI registers, and of each CLI the agent CLI catalog lists while no plugin of that product registers it; serves the result to Settings through one owner-only Remote, and explains a failed run with the sign-in command when a new check reports no sign-in; it never signs a CLI in or out. |
 | `ctx.connectors` | `service` | [`client-ui-connectors`](../packages/experimental/client-ui-connectors) | - | - | - | Streams the MCP server rows of the profile's composition to the Connectors tab and runs each save, removal, and switch as one Host operation over the configuration editor, the plugin manager, credentials, and the MCP manager; registers the account of each OAuth server row that is on with `ctx.mcpAccounts` while that service is loaded. |
 | `ctx.execHostOption` | `service` | [`client-ui-exec-host`](../packages/experimental/client-ui-exec-host) | - | [`client-ui-exec-host`](../packages/experimental/client-ui-exec-host) | - | Serves workspaces of folders on execution hosts: follows the registered execution hosts, lists one host's directories, creates the local workspace directory of a folder on a host after checking the folder there without listing it, and records that host and folder on each new Session of the workspace through `ctx.execHostPolicy`, which contacts no host. |
 | `ctx.pluginMarket` | `core` | [`plugin-market`](../packages/boot/plugin-market) | - | [`client-ui-plugin-market`](../packages/client/ui-plugin-market), [`plugin-market`](../packages/boot/plugin-market) | - | Fetches and validates the index sources the user configures; installation goes through the plugin manager. |
@@ -940,6 +957,8 @@ flowchart LR
 | `ctx.productAnalytics` | `service` | [`client-product-analytics`](../packages/client/product-analytics) | - | - | - | Accepts selected Desktop events, enriches available login identity, and observes live compaction under the live Host collection policy. |
 | `ctx.otel` | `service` | [`otel`](../packages/telemetry/otel) | - | [`host-product-telemetry-otel`](../packages/host/product-telemetry-otel), [`session-telemetry-otel`](../packages/session/session-telemetry-otel) | - | Product analytics and Session feedback adapters create independent reporting channels through one injected service. |
 | `ctx.productTelemetry` | `service` | [`host-product-telemetry-otel`](../packages/host/product-telemetry-otel) | - | - | - | Exports explicitly submitted analytics events through OTLP/HTTP; mounting alone collects nothing. |
+| `ctx.powerInhibit` | `seam` | [`power-inhibit`](../packages/host/power-inhibit) | [`power-inhibit-native`](../packages/host/power-inhibit-native) | [`client-ui-settings-power`](../packages/client/ui-settings-power) | - | Keeps the Host computer out of automatic sleep while an agent runs and waits for no person, through the one platform backend that registers; off by default and switched live through its `enabled` setting. |
+| `ctx.powerInhibitUi` | `service` | [`client-ui-settings-power`](../packages/client/ui-settings-power) | - | - | - | Streams the hold state from `ctx.powerInhibit` to the General settings row that turns the hold on and off. |
 | `ctx.sessionTelemetry` | `seam` | [`session-telemetry`](../packages/session/session-telemetry) | [`session-telemetry-otel`](../packages/session/session-telemetry-otel) | - | - | The seam captures, redacts, and hands session records to one backend; nothing else consumes the service — its output leaves the process. |
 | `ctx.storage` | `seam` | [`storage`](../packages/storage/storage) | [`storage-json`](../packages/storage/storage-json), [`storage-sqlite`](../packages/storage/storage-sqlite) | [`storage-domain`](../packages/storage/storage-domain) | - | Backends register side by side under names; data forms (domain first) mount on the hub and translate typed operations into opaque KV-unit primitives. |
 | `ctx.storageDomain` | `core` | [`storage-domain`](../packages/storage/storage-domain) | - | [`workspace`](../packages/workspace/workspace) | - | Waits for every configured backend, then publishes the domain form as one lifecycle-bound service for typed durable state. |

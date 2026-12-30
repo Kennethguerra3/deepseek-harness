@@ -76,6 +76,23 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-agent-accounts -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-agent-cli-catalog -->
+<a id="deepseek-aidsh-agent-cli-catalog"></a>
+
+## `@deepseek-ai/dsh-agent-cli-catalog`
+
+- `inject`: `agentAccounts` · `subprocess`
+- `source`: [`packages/subagent/agent-cli-catalog/src/index.ts`](../packages/subagent/agent-cli-catalog/src/index.ts)
+
+```ts config-catalog
+/** Process-release settings of the status commands. */
+export interface Config {
+  /** Grace in milliseconds between the termination tiers of a status command's process range. */
+  statusGraceMs: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-agent-cli-catalog -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-agent-default-model -->
 <a id="deepseek-aidsh-agent-default-model"></a>
 
@@ -2319,10 +2336,25 @@ export type AnonymousTranslationProvider = 'google' | 'bing'
 - `source`: [`packages/experimental/worktree/src/index.ts`](../packages/experimental/worktree/src/index.ts)
 
 ```ts config-catalog
-/** Worktree location, generated names, executables, subprocess resource limits, and the archive cleanup switch. */
+/** Worktree location, generated names, executables, subprocess resource limits, and archive cleanup policy. */
 export interface Config {
   /** Keep every checkout when its Session is archived; editable live from the Plugins page. */
   retainOnArchive: Volatile<boolean>
+  /**
+   * What archive cleanup does with a checkout that holds files Git ignores outside `regenerableDirectories`:
+   * `retain` keeps it and reports a sample of those files; `remove` lets `git worktree remove` delete them.
+   */
+  ignoredFiles?: 'retain' | 'remove'
+  /**
+   * Directory names whose ignored contents archive cleanup may delete, such as `node_modules`: a directory Git ignores
+   * whole under one of these names does not keep a checkout, while an ignored file inside a tracked directory of that
+   * name, and any `.env` file, does.
+   */
+  regenerableDirectories?: string[]
+  /** Most entries of the ignored-file listing archive cleanup reads; a longer listing keeps the checkout. */
+  maxIgnoredPaths?: number
+  /** Deadline in milliseconds for the ignored-file listing; a listing that exceeds it keeps the checkout. */
+  ignoredScanTimeoutMs?: number
   /** Relative checkout pool inside the source repository. */
   directory?: string
   /** Prefix for automatically generated branch and checkout names. */
@@ -3082,6 +3114,35 @@ export interface Config {
 export type ThinkingDisplay = typeof THINKING_DISPLAYS[number]
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-llm-claude-code -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-llm-codex -->
+<a id="deepseek-aidsh-llm-codex"></a>
+
+## `@deepseek-ai/dsh-llm-codex`
+
+- `inject`: `llm` · `subprocess` · `agents` · `workingDirectory`
+- `source`: [`packages/llm/llm-codex/src/index.ts`](../packages/llm/llm-codex/src/index.ts)
+
+```ts config-catalog
+/** Display name, models, limits, and environment of the Codex route, after the schema applied the defaults. */
+export interface Config {
+  /** Provider name in the model picker. */
+  displayName: string
+  /** Codex model ids offered besides `default`, which uses Codex's own setting. */
+  models: string[]
+  /** Explicit environment entries layered over the credential-scrubbed parent environment, such as `CODEX_HOME`. */
+  env: Record<string, string>
+  /** Context window shown for every model, in tokens. */
+  contextWindow: number
+  /** Grace in milliseconds between the termination tiers of a Codex process. */
+  disposeGraceMs: number
+  /** Time in milliseconds that `codex login status` has to report the sign-in before a request fails. */
+  statusTimeoutMs: number
+  /** Most answer text kept for one request, in UTF-16 code units; a request that exceeds it fails. */
+  maxOutputLength: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-llm-codex -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-llm-deepseek-account -->
 <a id="deepseek-aidsh-llm-deepseek-account"></a>
@@ -4162,6 +4223,23 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-plugin-package-inventory-deepseek -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-power-inhibit -->
+<a id="deepseek-aidsh-power-inhibit"></a>
+
+## `@deepseek-ai/dsh-power-inhibit`
+
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/host/power-inhibit/src/index.ts`](../packages/host/power-inhibit/src/index.ts)
+
+```ts config-catalog
+/** Live switch for the sleep hold. */
+export interface Config {
+  /** Whether a running session keeps the computer awake; off by default because it costs laptop battery. */
+  enabled: Volatile<boolean>
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-power-inhibit -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-ptc-runtime-node -->
 <a id="deepseek-aidsh-ptc-runtime-node"></a>
@@ -6977,6 +7055,7 @@ export interface Config {
 | `@deepseek-ai/dsh-client-ui-settings-agent-accounts` | — | [`packages/client/ui-settings-agent-accounts/src/index.ts`](../packages/client/ui-settings-agent-accounts/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-settings-agent-loop` | — | [`packages/client/ui-settings-agent-loop/src/index.ts`](../packages/client/ui-settings-agent-loop/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-settings-general` | — | [`packages/client/ui-settings-general/src/index.ts`](../packages/client/ui-settings-general/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-settings-power` | `powerInhibit` | [`packages/client/ui-settings-power/src/index.ts`](../packages/client/ui-settings-power/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-settings-session-log` | — | [`packages/client/ui-settings-session-log/src/index.ts`](../packages/client/ui-settings-session-log/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-settings-shell` | — | [`packages/client/ui-settings-shell/src/index.ts`](../packages/client/ui-settings-shell/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-settings-subagent` | — | [`packages/client/ui-settings-subagent/src/index.ts`](../packages/client/ui-settings-subagent/src/index.ts) |
@@ -7032,6 +7111,7 @@ export interface Config {
 | `@deepseek-ai/dsh-mcp-resources` | `tools` | [`packages/mcp/mcp-resources/src/index.ts`](../packages/mcp/mcp-resources/src/index.ts) |
 | `@deepseek-ai/dsh-message-quotes` | — | [`packages/session/message-quotes/src/index.ts`](../packages/session/message-quotes/src/index.ts) |
 | `@deepseek-ai/dsh-plugin-recommendations` | `pluginManager` · `profileContext` · `agents` · `skills` · `actionCards` | [`packages/extensions/plugin-recommendations/src/index.ts`](../packages/extensions/plugin-recommendations/src/index.ts) |
+| `@deepseek-ai/dsh-power-inhibit-native` | `powerInhibit` | [`packages/host/power-inhibit-native/src/index.ts`](../packages/host/power-inhibit-native/src/index.ts) |
 | `@deepseek-ai/dsh-progress-updates` | `systemPrompt` | [`packages/context/progress-updates/src/index.ts`](../packages/context/progress-updates/src/index.ts) |
 | `@deepseek-ai/dsh-sandbox-policy-git` | `fs` · `sandboxPolicy` · `workingDirectory` | [`packages/experimental/sandbox-policy-git/src/index.ts`](../packages/experimental/sandbox-policy-git/src/index.ts) |
 | `@deepseek-ai/dsh-sandbox-ssh` | `ssh` | [`packages/ssh/sandbox-ssh/src/index.ts`](../packages/ssh/sandbox-ssh/src/index.ts) |
@@ -7126,6 +7206,7 @@ export interface Config {
 | `@deepseek-ai/dsh-im-bundle` | — | [`packages/experimental/im-bundle/src/index.ts`](../packages/experimental/im-bundle/src/index.ts) |
 | `@deepseek-ai/dsh-launch-environment` | — | [`packages/util/launch-environment/src/index.ts`](../packages/util/launch-environment/src/index.ts) |
 | `@deepseek-ai/dsh-lazy-require` | — | [`packages/util/lazy-require/src/index.ts`](../packages/util/lazy-require/src/index.ts) |
+| `@deepseek-ai/dsh-llm-agent-cli` | — | [`packages/llm/llm-agent-cli/src/index.ts`](../packages/llm/llm-agent-cli/src/index.ts) |
 | `@deepseek-ai/dsh-llm-deepseek` | — | [`packages/llm/llm-deepseek/src/index.ts`](../packages/llm/llm-deepseek/src/index.ts) |
 | `@deepseek-ai/dsh-llm-mock-server` | — | [`packages/test-support/llm-mock-server/src/index.ts`](../packages/test-support/llm-mock-server/src/index.ts) |
 | `@deepseek-ai/dsh-loader-smoke` | — | [`packages/test-support/loader-smoke/src/index.ts`](../packages/test-support/loader-smoke/src/index.ts) |

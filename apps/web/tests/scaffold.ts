@@ -714,6 +714,9 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
     // Open In scenario supplies launch facts that suppress every native probe.
     { id: 'open-in-app', disabled: options.openInAppEnvironment === undefined },
     { id: 'ui-open-in-app', disabled: options.openInAppEnvironment === undefined },
+    // The agent CLI catalog runs each installed CLI's status command when Settings reads the list, so its rows
+    // would carry the running machine's installs, sign-ins, plans, and config folders into goldens.
+    { id: 'agent-cli-catalog', disabled: true },
     // Native computer use is on by default on macOS and Windows, where it adds
     // the `cua` or `cua_run_code` tools and a system-prompt section; pin it off
     // so shipped catalogs and goldens stay platform-independent.

@@ -20,8 +20,9 @@
   - button "自定义插件索引"
   - button "自动授权审查"
   - button "变更请求与工作树"
+  - button "Claude Code（订阅）"
   - button "连接器"
-  - button "展开其余 9 项"
+  - button "展开其余 13 项"
 - separator "调整插件侧边栏宽度"
 - heading "@fixture/bundle" [level=3]
 - text: v0.0.1

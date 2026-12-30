@@ -11,6 +11,7 @@ import { runGate } from '../../../scripts/run-gates.ts'
 import { COVERAGE_TEST_TIMEOUT_ENV, coverageTestTimeoutOptions } from '../../../scripts/coverage-partitions.ts'
 import { removeFixtureSafely } from '../../../scripts/test-fixture-cleanup.ts'
 import { packedIdentity, PUBLISH_ORDER_FILE } from '../../../scripts/release/tarball.ts'
+import { ON_DEMAND_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 
 const require = createRequire(import.meta.url)
 const pnpmEntry = join(dirname(require.resolve('pnpm')), 'bin/pnpm.cjs')
@@ -107,9 +108,11 @@ it('validates local tarball contents before reporting success', async () => {
   write(root, 'apps/cli/package.json', JSON.stringify({ name: '@deepseek-ai/dsh', version: '1.2.3', files: ['lib', 'src'] }))
   write(root, 'apps/cli/lib/index.js', 'export const cli = true\n')
   write(root, 'apps/cli/src/bin.ts', 'export const bin = true\n')
-  for (const name of ['subagent-claude-code', 'subagent-codex']) {
-    write(root, `packages/subagent/${name}/package.json`, JSON.stringify({ name: `@deepseek-ai/dsh-${name}`, version: '1.2.3', files: ['lib'] }))
-    write(root, `packages/subagent/${name}/lib/index.js`, 'export const bundle = true\n')
+  // The CLI's publication prerequisites: every on-demand bundle must be a workspace member.
+  for (const name of ON_DEMAND_BUNDLES) {
+    const folder = `packages/on-demand/${name.replace('@deepseek-ai/dsh-', '')}`
+    write(root, `${folder}/package.json`, JSON.stringify({ name, version: '1.2.3', files: ['lib'] }))
+    write(root, `${folder}/lib/index.js`, 'export const bundle = true\n')
   }
   const result = await pack(root)
   expect(result.code).not.toBe(0)

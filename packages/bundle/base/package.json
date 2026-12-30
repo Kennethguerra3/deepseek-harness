@@ -40,6 +40,7 @@
     "@deepseek-ai/cordis-plugin-timer": "workspace:~",
     "@deepseek-ai/dsh-agent": "workspace:*",
     "@deepseek-ai/dsh-agent-accounts": "workspace:*",
+    "@deepseek-ai/dsh-agent-cli-catalog": "workspace:*",
     "@deepseek-ai/dsh-agent-default-model": "workspace:*",
     "@deepseek-ai/dsh-agent-instructions": "workspace:*",
     "@deepseek-ai/dsh-agent-loop": "workspace:*",
@@ -142,7 +143,9 @@
     "@deepseek-ai/dsh-web-search-deepseek": "workspace:*",
     "@deepseek-ai/dsh-working-directory": "workspace:*",
     "@deepseek-ai/dsh-working-directory-context": "workspace:*",
-    "@deepseek-ai/dsh-session-search-sqlite": "workspace:*"
+    "@deepseek-ai/dsh-session-search-sqlite": "workspace:*",
+    "@deepseek-ai/dsh-power-inhibit": "workspace:*",
+    "@deepseek-ai/dsh-power-inhibit-native": "workspace:*"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~"

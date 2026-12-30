@@ -53,11 +53,15 @@ flowchart LR
   pkg_cli_account["cli-account"]
   svc_cliAccounts["ctx.cliAccounts<br/>Vendor CLIs and accounts of CLI app plugins"]
   pkg_agent_accounts["agent-accounts"]
-  svc_agentAccounts["ctx.agentAccounts<br/>Sign-in status of product subagent CLIs"]
+  svc_agentAccounts["ctx.agentAccounts<br/>Sign-in status of agent CLIs"]
   pkg_subagent_claude_code["subagent-claude-code"]
   pkg_subagent_codex["subagent-codex"]
   pkg_subagent_antigravity["subagent-antigravity"]
   pkg_subagent_acp_agents["subagent-acp-agents"]
+  pkg_llm_claude_code["llm-claude-code"]
+  pkg_llm_agent_cli["llm-agent-cli"]
+  pkg_llm_codex["llm-codex"]
+  pkg_agent_cli_catalog["agent-cli-catalog"]
   pkg_client_ui_settings_agent_accounts["client-ui-settings-agent-accounts"]
   pkg_client_ui_connectors["client-ui-connectors"]
   svc_connectors["ctx.connectors<br/>Custom MCP servers on the Connectors tab"]
@@ -242,6 +246,11 @@ flowchart LR
   pkg_host_product_telemetry_otel["host-product-telemetry-otel"]
   pkg_session_telemetry_otel["session-telemetry-otel"]
   svc_productTelemetry["ctx.productTelemetry<br/>Product usage event sender"]
+  pkg_power_inhibit["power-inhibit"]
+  svc_powerInhibit["ctx.powerInhibit<br/>Sleep hold during agent runs"]
+  pkg_power_inhibit_native["power-inhibit-native"]
+  pkg_client_ui_settings_power["client-ui-settings-power"]
+  svc_powerInhibitUi["ctx.powerInhibitUi<br/>Sleep hold settings Remote"]
   pkg_session_telemetry["session-telemetry"]
   svc_sessionTelemetry["ctx.sessionTelemetry<br/>Session telemetry seam"]
   pkg_storage["storage"]
@@ -447,6 +456,7 @@ flowchart LR
   pkg_client_ui_im_connector --> svc_imConnectorController
   pkg_client_ui_plugin_manager --> svc_pluginRegistryProbe
   pkg_client_ui_session_status --> svc_sessionStatus
+  pkg_client_ui_settings_power --> svc_powerInhibitUi
   pkg_client_ui_sidechat --> svc_sidechat
   pkg_client_ui_worktree --> svc_worktreeUi
   pkg_command_feedback --> svc_sessionFeedback
@@ -541,6 +551,8 @@ flowchart LR
   pkg_plugin_market --> svc_pluginMarket
   pkg_plugin_package_inventory_deepseek --> svc_deepseekLlmApiExtensions
   pkg_plugin_recommendations --> svc_pluginRecommendations
+  pkg_power_inhibit --> svc_powerInhibit
+  pkg_power_inhibit_native --> svc_powerInhibit
   pkg_ptc_runtime --> svc_ptcRuntime
   pkg_ptc_runtime_node --> svc_ptcRuntime
   pkg_pwsh_local --> svc_shell
@@ -623,7 +635,11 @@ flowchart LR
   pkg_workspace_changes --> svc_workspaceChanges
   svc_actionCards --> pkg_client_ui_action_cards
   svc_actionCards --> pkg_creation_recommendations
+  svc_agentAccounts --> pkg_agent_cli_catalog
   svc_agentAccounts --> pkg_client_ui_settings_agent_accounts
+  svc_agentAccounts --> pkg_llm_agent_cli
+  svc_agentAccounts --> pkg_llm_claude_code
+  svc_agentAccounts --> pkg_llm_codex
   svc_agentAccounts --> pkg_subagent_acp_agents
   svc_agentAccounts --> pkg_subagent_antigravity
   svc_agentAccounts --> pkg_subagent_claude_code
@@ -729,6 +745,7 @@ flowchart LR
   svc_pluginMarket --> pkg_plugin_market
   svc_pluginRecommendations --> pkg_client_ui_plugin_recommendations
   svc_pluginRegistryProbe --> pkg_client_ui_plugin_manager
+  svc_powerInhibit --> pkg_client_ui_settings_power
   svc_profileContext --> pkg_plugin_manager
   svc_ptcRuntime --> pkg_tool_registry_ptc
   svc_remoteAccess --> pkg_api_gateway
@@ -872,7 +889,7 @@ flowchart LR
 | `ctx.pluginManager` | `core` | [`plugin-manager`](../packages/boot/plugin-manager) | - | [`plugin-manager`](../packages/boot/plugin-manager) | - | 与 CLI 共享 profile 包操作，并向 Web 和 Agent 调用方分别报告持久状态与运行状态。 |
 | `ctx.connectorAccounts` | `service` | [`client-ui-connector-account`](../packages/client/ui-connector-account) | - | - | - | 保存 CLI 应用插件和 MCP 连接器注册的账号，并通过一个 Remote 把 Host 算好的展示内容提供给插件页；授权页和提示只出现在发起操作的浏览器中。 |
 | `ctx.cliAccounts` | `service` | [`cli-account`](../packages/connector/cli-account) | - | - | - | 保存每个 CLI 应用插件注册的内容：把 CLI 的绝对路径加入必需的运行时上下文，通过有时限的命令让插件的账号操作一次只执行一个，并在 `ctx.connectorAccounts` 这个注册表已加载时把账号注册进去。 |
-| `ctx.agentAccounts` | `service` | [`agent-accounts`](../packages/subagent/agent-accounts) | - | [`subagent-claude-code`](../packages/subagent/subagent-claude-code), [`subagent-codex`](../packages/subagent/subagent-codex), [`subagent-antigravity`](../packages/subagent/subagent-antigravity), [`subagent-acp-agents`](../packages/subagent/subagent-acp-agents), [`client-ui-settings-agent-accounts`](../packages/client/ui-settings-agent-accounts) | - | 运行产品子智能体提供方注册的每个 Claude Code、Codex 或 Antigravity CLI 的只读状态命令，通过一个仅限所有者的 Remote 把结果提供给设置页，并在新的检查报告未登录时用登录命令解释失败的运行；它从不让 CLI 登录或退出。 |
+| `ctx.agentAccounts` | `service` | [`agent-accounts`](../packages/subagent/agent-accounts) | - | [`subagent-claude-code`](../packages/subagent/subagent-claude-code), [`subagent-codex`](../packages/subagent/subagent-codex), [`subagent-antigravity`](../packages/subagent/subagent-antigravity), [`subagent-acp-agents`](../packages/subagent/subagent-acp-agents), [`llm-claude-code`](../packages/llm/llm-claude-code), [`llm-agent-cli`](../packages/llm/llm-agent-cli), [`llm-codex`](../packages/llm/llm-codex), [`agent-cli-catalog`](../packages/subagent/agent-cli-catalog), [`client-ui-settings-agent-accounts`](../packages/client/ui-settings-agent-accounts) | - | 运行产品子智能体提供方或基于智能体 CLI 的模型路由所注册的每个智能体 CLI 的只读状态命令，以及智能体 CLI 目录在没有同一产品的插件注册时所列出的每个 CLI 的只读状态命令；通过一个仅限所有者的 Remote 把结果提供给设置页，并在新的检查报告未登录时用登录命令解释失败的运行；它从不让 CLI 登录或退出。 |
 | `ctx.connectors` | `service` | [`client-ui-connectors`](../packages/experimental/client-ui-connectors) | - | - | - | 把 profile 组合中的 MCP 服务器行以流的形式提供给“连接器”标签，并把每次保存、删除和开关作为一次 Host 操作，依次经过配置编辑器、插件管理器、凭据服务和 MCP 管理器；在 `ctx.mcpAccounts` 这个服务已加载时，把每个已开启的 OAuth 服务器行的账号注册进去。 |
 | `ctx.execHostOption` | `service` | [`client-ui-exec-host`](../packages/experimental/client-ui-exec-host) | - | [`client-ui-exec-host`](../packages/experimental/client-ui-exec-host) | - | 为执行主机上文件夹对应的工作区提供服务：跟踪已注册的执行主机，列出某台主机的目录，在该主机上检查文件夹（不列出其内容）之后为它创建本地工作区目录，并通过 `ctx.execHostPolicy` 在该工作区的每个新会话上记录这台主机和文件夹；该服务不联系任何主机。 |
 | `ctx.pluginMarket` | `core` | [`plugin-market`](../packages/boot/plugin-market) | - | [`client-ui-plugin-market`](../packages/client/ui-plugin-market), [`plugin-market`](../packages/boot/plugin-market) | - | 获取并校验用户配置的索引源；安装通过插件管理器完成。 |
@@ -942,6 +959,8 @@ flowchart LR
 | `ctx.productAnalytics` | `service` | [`client-product-analytics`](../packages/client/product-analytics) | - | - | - | 根据 Host 动态采集策略接收指定桌面事件、补充可用登录身份并监听实时压缩。 |
 | `ctx.otel` | `service` | [`otel`](../packages/telemetry/otel) | - | [`host-product-telemetry-otel`](../packages/host/product-telemetry-otel), [`session-telemetry-otel`](../packages/session/session-telemetry-otel) | - | 产品埋点和 Session 反馈适配器通过同一个注入服务创建独立上报通道。 |
 | `ctx.productTelemetry` | `service` | [`host-product-telemetry-otel`](../packages/host/product-telemetry-otel) | - | - | - | 通过 OTLP/HTTP 发送显式提交的分析事件；仅挂载插件不会采集信息。 |
+| `ctx.powerInhibit` | `seam` | [`power-inhibit`](../packages/host/power-inhibit) | [`power-inhibit-native`](../packages/host/power-inhibit-native) | [`client-ui-settings-power`](../packages/client/ui-settings-power) | - | 在智能体运行且不在等待任何人时，通过唯一注册的平台后端阻止 Host 电脑自动睡眠；默认关闭，可通过其 `enabled` 设置实时开关。 |
+| `ctx.powerInhibitUi` | `service` | [`client-ui-settings-power`](../packages/client/ui-settings-power) | - | - | - | 把 `ctx.powerInhibit` 的保持状态推送到“通用”设置中开启和关闭该保持的设置行。 |
 | `ctx.sessionTelemetry` | `seam` | [`session-telemetry`](../packages/session/session-telemetry) | [`session-telemetry-otel`](../packages/session/session-telemetry-otel) | - | - | 该 seam 捕获会话记录、进行脱敏并交给一个后端；没有其他组件消费该服务，其输出会离开当前进程。 |
 | `ctx.storage` | `seam` | [`storage`](../packages/storage/storage) | [`storage-json`](../packages/storage/storage-json), [`storage-sqlite`](../packages/storage/storage-sqlite) | [`storage-domain`](../packages/storage/storage-domain) | - | 各后端以不同名称并列注册；数据形态（领域优先）挂载到枢纽上，并将类型化操作转换为不透明的 KV 单元原语。 |
 | `ctx.storageDomain` | `core` | [`storage-domain`](../packages/storage/storage-domain) | - | [`workspace`](../packages/workspace/workspace) | - | 等待所有已配置后端就绪，然后将领域形态发布为一个受生命周期约束的服务，用于类型化持久状态。 |

@@ -127,10 +127,11 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-client-ui-session-status` | no | Client Session status table over Host reading records: running state, the effective pending interaction, and read or unread reminders shared by clients of one Host |
 | `@deepseek-ai/dsh-client-ui-settings` | no | Settings domain base plugin: shared configuration forms and the canonical settings slot-type contract |
 | `@deepseek-ai/dsh-client-ui-settings-account` | yes | Manage DeepSeek login and open Platform billing pages |
-| `@deepseek-ai/dsh-client-ui-settings-agent-accounts` | no | Settings page that shows whether the agent CLIs behind dsh's subagents and model routes, such as Claude Code, are signed in, and how, with the Claude Code subscription route's switch on the Models page |
+| `@deepseek-ai/dsh-client-ui-settings-agent-accounts` | no | Settings page that shows whether the agent CLIs behind dsh's subagents and model routes, such as Claude Code, are signed in, and how, with the Subscriptions section on the Models page that turns each CLI's uses on |
 | `@deepseek-ai/dsh-client-ui-settings-agent-loop` | no | Settings page of the agent loop on the dsh web client's Plugins page: the parallel tool-call cap of the agent-loop namespace |
 | `@deepseek-ai/dsh-client-ui-settings-general` | no | Settings ownerless-copy and product onboarding plugin: the General section, shell trigger/header chrome content, settings dictionaries, and the versioned welcome notice |
 | `@deepseek-ai/dsh-client-ui-settings-models` | yes | Models settings and shared product-onboarding dialogs over existing settings and credential joins |
+| `@deepseek-ai/dsh-client-ui-settings-power` | no | General settings switch that keeps the computer where dsh runs awake while sessions run, with the hold's current state |
 | `@deepseek-ai/dsh-client-ui-settings-session-log` | no | General settings control for Session-log upload with DeepSeek API requests |
 | `@deepseek-ai/dsh-client-ui-settings-shell` | no | Settings page of the shell executor on the dsh web client's Plugins page: the command timeout and the per-stream output cap of the shell namespace |
 | `@deepseek-ai/dsh-client-ui-settings-subagent` | no | Settings page of Subagent delegation on the dsh web client's Plugins page: recursion depth, parallel capacity, the default Subagent model, and the models agents may choose for subagents |
@@ -362,6 +363,8 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-host-plugin-inventory` | no | Read-only Remote projection of current Cordis Loader plugin state |
 | `@deepseek-ai/dsh-host-product-telemetry-otel` | yes | Explicit product usage events exported through OpenTelemetry HTTP logs |
 | `@deepseek-ai/dsh-host-webserver` | yes | Web route-registration plugin: HTTP and upgrade routes, per-Peer index transform taps, and static dist fallback |
+| `@deepseek-ai/dsh-power-inhibit` | yes | Keeps the computer where dsh runs out of automatic sleep while a session is running, through one platform backend; off by default |
+| `@deepseek-ai/dsh-power-inhibit-native` | no | Platform backends of the dsh sleep hold: a Win32 power request, caffeinate on macOS, and systemd-inhibit on Linux |
 
 ## interaction
 
@@ -389,6 +392,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-deepseek-llm-api-extensions` | no | Additive request-field registry for the official DeepSeek LLM API adapter |
 | `@deepseek-ai/dsh-llm` | no | Provider-neutral LLM service interface for the DeepSeek Harness |
 | `@deepseek-ai/dsh-llm-claude-code` | yes | Model route that sends each request through the signed-in Claude Code CLI over the official Agent SDK |
+| `@deepseek-ai/dsh-llm-codex` | yes | Read-only model route that answers through Codex signed in with your own ChatGPT plan |
 | `@deepseek-ai/dsh-llm-deepseek-account` | yes | DeepSeek account provider authentication and discovery |
 | `@deepseek-ai/dsh-llm-deepseek-api-key` | yes | DeepSeek api-key provider authentication and discovery |
 | `@deepseek-ai/dsh-llm-pi-ai` | yes | pi-ai-backed DeepSeek adapter for the DeepSeek Harness LLM seam (design-verification twin of dsh-llm-deepseek) |
@@ -555,6 +559,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | Package | Config | Description |
 |---|---|---|
 | `@deepseek-ai/dsh-agent-accounts` | yes | Shows whether the agent CLIs that dsh runs, such as Claude Code, are signed in, and names the sign-in command when a run fails while signed out |
+| `@deepseek-ai/dsh-agent-cli-catalog` | yes | Lists the agent CLIs that official bundles run, such as Claude Code and Codex, in Settings with their sign-in status while their plugins are off |
 | `@deepseek-ai/dsh-subagent` | yes | Abstract subagent seam (ctx.subagents): named-provider registry for delegating to child agents |
 | `@deepseek-ai/dsh-subagent-acp` | yes | Out-of-process ACP subagent backend: drives a child agent in a spawned subprocess over the Agent Client Protocol |
 | `@deepseek-ai/dsh-subagent-antigravity` | yes | One-shot Antigravity subagent provider over the headless mode of the installed Antigravity CLI |

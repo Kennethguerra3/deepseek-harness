@@ -407,6 +407,10 @@ describe('package payload constraints', () => {
   it.each([
     ['packages/llm/auxiliary-model', 'slot', 'slot'],
     ['packages/llm/llm-pi-ai', 'provider', 'provider-row'],
+    ['packages/llm/llm-agent-cli', 'copilot', 'copilot'],
+    ['packages/llm/llm-agent-cli', 'grok', 'grok'],
+    ['packages/llm/llm-agent-cli', 'droid', 'droid'],
+    ['packages/llm/llm-agent-cli', 'opencode', 'opencode'],
     ['packages/mcp/mcp-manager', 'server', 'server-row'],
     ['packages/subagent/subagent-acp-agents', 'copilot', 'copilot'],
     ['packages/subagent/subagent-acp-agents', 'grok', 'grok'],

@@ -5,6 +5,7 @@
     - button "模型"
     - button "Agent 预设"
     - button "远程连接"
+    - button "智能体账号"
   - button "打开配置文件"
   - button "关闭"
   - heading "模型" [level=2]
@@ -62,6 +63,21 @@
         - button "高级设置"
       - button "取消"
       - button "保存"
+    - listitem "订阅":
+      - heading "订阅" [level=3]
+      - paragraph: dsh 可以借助你的订阅使用的智能体 CLI。每个 CLI 使用各自的登录；dsh 只检查它在运行 dsh 的计算机上是否已安装、是否已登录。
+      - list:
+        - listitem "Claude Code":
+          - heading "Claude Code" [level=4]
+          - paragraph: 如果 Claude Code 尚未登录，请在运行 dsh 的计算机上打开终端并运行此命令，然后选择你的 Claude 订阅。
+          - text: claude auth login
+          - button "复制 Claude Code 的登录命令": 复制
+          - list:
+            - listitem:
+              - text: 用作模型
+              - switch "用作模型：Claude Code"
+              - paragraph: 通过运行 dsh 的计算机上的 Claude Code CLI 与 Claude 聊天，使用你的 Claude 订阅，而非 API 密钥。
+          - paragraph: 如需改用 Anthropic API 密钥，请通过“添加模型提供商”添加。API 用量计入你的 API 账户，而非订阅。
   - button "添加模型提供商"
   - region "辅助模型":
     - heading "辅助模型" [level=3]

@@ -100,6 +100,8 @@ export const SERVICE_PAGE: Record<string, string> = {
   credentialsController: 'credentials.md',
   settingsController: 'settings.md',
   modelController: 'settings.md',
+  powerInhibit: 'settings.md',
+  powerInhibitUi: 'settings.md',
   directoryPicker: 'workspace.md',
   deepseekLlmApiExtensions: 'llm-streaming.md',
   dynamicCordisRunner: 'extensions.md',
@@ -320,6 +322,7 @@ export const EVENT_SCOPE_PAGE: Record<string, string> = {
   'session-persistence': 'persistence.md',
   'timeline': 'session.md',
   'settings': 'settings.md',
+  'power-inhibit': 'settings.md',
   'skills': 'skills.md',
   'subagent': 'subagent.md',
   'system-prompt': 'system-prompt.md',
@@ -1372,6 +1375,7 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   CliAccountHandle: 'registered account handle is owned by packages/connector/cli-account/README.md',
   AgentCliAccountProvider: 'agent CLI registration is owned by packages/subagent/agent-accounts/README.md',
   AgentCliAccountHandle: 'registered agent CLI handle is owned by packages/subagent/agent-accounts/README.md',
+  AgentCliCandidate: 'agent CLI candidate registration is owned by packages/subagent/agent-accounts/README.md',
   AgentCliId: 'agent CLI id is owned by packages/subagent/agent-accounts/README.md',
   AgentAccountEntry: 'Settings agent CLI entry is owned by packages/subagent/agent-accounts/README.md',
   AgentAccountsView: 'Settings agent CLI list is owned by packages/subagent/agent-accounts/README.md',
@@ -1541,6 +1545,8 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   TerminalScreenPage: 'Browser terminal screen reads are owned by packages/api/terminal-controller/README.md',
   TerminalHandBackOutcome: 'Agent terminal hand-back outcomes are owned by packages/api/terminal-controller/README.md',
   TerminalBlockPart: 'Browser terminal command blocks are owned by packages/api/terminal-controller/README.md',
+  PowerInhibitState: 'sleep hold state union is owned by packages/host/power-inhibit/README.md',
+  PowerInhibitBackend: 'platform backend registration is owned by packages/host/power-inhibit/README.md and src/types.ts',
 }
 
 /** Repository data policy consumed by the Cordis catalog projector. */

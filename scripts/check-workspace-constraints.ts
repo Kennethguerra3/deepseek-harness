@@ -198,6 +198,8 @@ export function readWorkspaceManifests(repositoryRoot: string): WorkspaceManifes
 const loaderRows: ReadonlyMap<string, readonly { readonly subpath: string; readonly entry: string }[]> = new Map([
   ['@deepseek-ai/dsh-auxiliary-model', [{ subpath: 'slot', entry: 'slot' }]],
   ['@deepseek-ai/dsh-llm-pi-ai', [{ subpath: 'provider', entry: 'provider-row' }]],
+  // One model route per agent CLI, each with its own row and name on the Plugins page.
+  ['@deepseek-ai/dsh-llm-agent-cli', ['copilot', 'grok', 'droid', 'opencode'].map(cli => ({ subpath: cli, entry: cli }))],
   ['@deepseek-ai/dsh-mcp-manager', [{ subpath: 'server', entry: 'server-row' }]],
   // One row per agent CLI, so that each has its own name on the Plugins page.
   ['@deepseek-ai/dsh-subagent-acp-agents', ['copilot', 'grok', 'droid', 'opencode'].map(cli => ({ subpath: cli, entry: cli }))],
@@ -278,8 +280,12 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   '@deepseek-ai/dsh-skill-office': ['assets'],
   // Provider packages start their CLI through this public client entry.
   '@deepseek-ai/dsh-subagent-acp': ['lib/run.js'],
-  // Grok reads its read-only agent profile from this file at run time.
-  '@deepseek-ai/dsh-subagent-acp-agents': ['grok-read-only.md'],
+  // The Codex model route starts the app-server through this public client entry and registers its account through
+  // the account entry.
+  '@deepseek-ai/dsh-subagent-codex': ['lib/run.js', 'lib/account.js'],
+  // The model routes of dsh-llm-agent-cli import the catalog, the executable lookup, and the account check as their own
+  // entries, and Grok reads its read-only agent profile from this file, next to them, at run time.
+  '@deepseek-ai/dsh-subagent-acp-agents': ['lib/catalog.js', 'lib/executable.js', 'lib/account.js', 'grok-read-only.md'],
   '@deepseek-ai/dsh-subprocess': ['lib/control.js'],
   // The execution host daemon is copied alone to another machine as its own bundle.
   '@deepseek-ai/dsh-exec-host': ['lib/daemon.js'],

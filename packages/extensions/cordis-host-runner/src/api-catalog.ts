@@ -132,17 +132,31 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['`AgentAccountError` with `AGENT_ACCOUNT_DUPLICATE` when another registration holds the id.'],
       },
       {
+        signature: 'registerCandidate(candidate: AgentCliCandidate): () => void',
+        description: 'Register a CLI from the catalog of known agent CLIs until the returned disposer runs. The caller wraps the disposal in its own effect. The candidate is listed while no registration from register has its `product`; those registrations then take its place in list and carry its activations.',
+        parameters: [{ name: 'candidate', description: 'the CLI\'s id, product, sign-in guidance, status command and parser, and activations.' }],
+        returns: 'the disposer that withdraws the candidate; idempotent.',
+        throws: ['`AgentAccountError` with `AGENT_ACCOUNT_DUPLICATE` when another registration holds the id, or another candidate the product.'],
+      },
+      {
         signature: '@Remote async list(): Promise<AgentAccountsView>',
-        description: 'Read every registered CLI. A status newer than `statusTtlMs` answers at once; the others run their status command, all concurrently, and a check already running or queued for a CLI is joined.',
+        description: 'Read every listed CLI: each registration from register, and each candidate whose product no such registration has. A status newer than `statusTtlMs` answers at once; the others run their status command, all concurrently, and a check already running or queued for a CLI is joined. A hidden candidate runs nothing.',
         parameters: [],
-        returns: 'the CLIs in registration order with their status.',
+        returns: 'the CLIs in registration order with their status, except that the registrations of a product that has a candidate take the candidate\'s place.',
       },
       {
         signature: '@Remote async refresh(id: AgentCliId): Promise<AgentAccountEntry>',
-        description: 'Run one CLI\'s status command again. A check that started before this call does not answer it: while one runs, at most one more is queued behind it, and every refresh that arrives meanwhile joins the queued one.',
+        description: 'Run one CLI\'s status command again. A check that started before this call does not answer it: while one runs, at most one more is queued behind it, and every refresh that arrives meanwhile joins the queued one. A hidden candidate is checked as well.',
         parameters: [{ name: 'id', description: 'the registered CLI.' }],
         returns: 'the CLI with the new status.',
         throws: ['`AgentAccountError` with `AGENT_ACCOUNT_NOT_FOUND` when no CLI is registered as `id`.'],
+      },
+      {
+        signature: '@Remote async refreshQuota(id: AgentCliId): Promise<AgentAccountEntry>',
+        description: 'Run the usage command that the entry of `id` shows the limits of: its own, or its product\'s candidate\'s. It runs only while the entry\'s status, as list reads it, is `signed-in`, so a signed-out CLI is not asked; a command already running is joined. Only this method runs a usage command; nothing runs it on a schedule.',
+        parameters: [{ name: 'id', description: 'the registered CLI.' }],
+        returns: 'the CLI with its new usage limits, and its status as {@link list} reads it.',
+        throws: ['`AgentAccountError` with `AGENT_ACCOUNT_NOT_FOUND` when no CLI is registered as `id`, `AGENT_ACCOUNT_NO_QUOTA_COMMAND` when its entry shows no usage command, or `AGENT_ACCOUNT_QUOTA_NEEDS_SIGN_IN` when its status is not `signed-in`.'],
       },
     ],
   },
@@ -4020,6 +4034,33 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'powerInhibit',
+    summary: 'Takes one hold while any agent runs and waits for no person, and releases it when every agent is idle or waiting, when the setting turns off, or when the plugin stops.',
+    description: 'Takes one hold while any agent runs and waits for no person, and releases it when every agent is idle or waiting, when the setting turns off, or when the plugin stops. A failed hold never stops a session.',
+    methods: [
+      {
+        signature: 'registerBackend(backend: PowerInhibitBackend): () => Promise<void>',
+        description: 'Register the platform backend; only one may be registered at a time.',
+        parameters: [{ name: 'backend', description: 'mechanism that takes and releases holds.' }],
+        returns: 'disposer that releases a hold the backend took and unregisters it; register it as an effect.',
+        throws: ['PowerInhibitError with `POWER_INHIBIT_BACKEND_DUPLICATE` when another backend is registered.'],
+      },
+    ],
+  },
+  {
+    key: 'powerInhibitUi',
+    summary: 'Streams the sleep hold state to each browser that shows the settings row.',
+    description: 'Streams the sleep hold state to each browser that shows the settings row.',
+    methods: [
+      {
+        signature: '@Remote({ mode: \'stream\' }) async *follow(signal: AbortSignal): AsyncIterable<PowerInhibitState>',
+        description: 'Follow the sleep hold state: the current state first, then each change.',
+        parameters: [{ name: 'signal', description: 'follower lifetime.' }],
+        returns: 'states until the follower leaves or the service stops.',
+      },
+    ],
+  },
+  {
     key: 'productAnalytics',
     summary: 'Authenticated event intake; disabled instances do not inspect identity or accept new events.',
     description: 'Authenticated event intake; disabled instances do not inspect identity or accept new events.',
@@ -7549,6 +7590,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [],
   },
   {
+    name: 'power-inhibit/state',
+    mode: 'emit',
+    signature: '\'power-inhibit/state\'(state: PowerInhibitState): void',
+    summary: 'The sleep hold state changed.',
+    description: 'The sleep hold state changed.',
+    parameters: [{ name: 'state', description: 'the state just entered.' }],
+  },
+  {
     name: 'ptc-runtime/state-lost',
     mode: 'emit',
     signature: '\'ptc-runtime/state-lost\'(loss: { runtime: PtcRuntime; owner: object }): void',
@@ -7986,7 +8035,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AgentAccountEntry',
-    declaration: 'export interface AgentAccountEntry {\n    readonly id: AgentCliId;\n    readonly product: string;\n    readonly loginCommand: string;\n    readonly configDirVariable: string;\n    readonly customConfigDir: boolean;\n    readonly status: AgentAccountStatus;\n}',
+    declaration: 'export interface AgentAccountEntry {\n    readonly id: AgentCliId;\n    readonly product: string;\n    readonly loginCommand: string;\n    readonly configDirVariable: string;\n    readonly customConfigDir: boolean;\n    readonly status: AgentAccountStatus;\n    readonly candidate?: true;\n    readonly activations?: readonly AgentCliActivation[];\n    readonly quota?: AgentQuotaView;\n}',
   },
   {
     name: 'AgentAccountError',
@@ -8014,15 +8063,35 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AgentCliAccountHandle',
-    declaration: 'export interface AgentCliAccountHandle {\n    explainFailure(cause: unknown, detail: string, signal: AbortSignal): Promise<AgentAccountError | undefined>;\n    dispose(): void;\n}',
+    declaration: 'export interface AgentCliAccountHandle {\n    explainFailure(cause: unknown, detail: string, signal: AbortSignal): Promise<AgentAccountError | undefined>;\n    reportQuota(window: AgentQuotaWindow): void;\n    dispose(): void;\n}',
   },
   {
     name: 'AgentCliAccountProvider',
-    declaration: 'export interface AgentCliAccountProvider {\n    readonly id: AgentCliId;\n    readonly product: string;\n    readonly loginCommand: string;\n    readonly configDirVariable: string;\n    readonly customConfigDir: boolean;\n    statusCommand(signal: AbortSignal): AgentCliStatusCommand | undefined | Promise<AgentCliStatusCommand | undefined>;\n    readStatus(output: AgentCliStatusOutput): AgentAccountStatus;\n}',
+    declaration: 'export interface AgentCliAccountProvider {\n    readonly id: AgentCliId;\n    readonly product: string;\n    readonly loginCommand: string;\n    readonly configDirVariable: string;\n    readonly customConfigDir: boolean;\n    statusCommand(signal: AbortSignal): AgentCliStatusCommand | undefined | Promise<AgentCliStatusCommand | undefined>;\n    readStatus(output: AgentCliStatusOutput): AgentAccountStatus;\n    readonly quota?: AgentCliQuotaSource;\n}',
+  },
+  {
+    name: 'AgentCliActivation',
+    declaration: 'export interface AgentCliActivation {\n    readonly bundle: string;\n    readonly row?: string;\n    readonly role: AgentCliRole;\n    readonly onDemand: boolean;\n}',
+  },
+  {
+    name: 'AgentCliCandidate',
+    declaration: 'export interface AgentCliCandidate extends AgentCliAccountProvider {\n    readonly activations: readonly AgentCliActivation[];\n}',
   },
   {
     name: 'AgentCliId',
     declaration: 'export type AgentCliId = Branded<\'AgentCliId\'>;',
+  },
+  {
+    name: 'AgentCliQuotaCommand',
+    declaration: 'export interface AgentCliQuotaCommand {\n    readonly kind: \'command\';\n    command(signal: AbortSignal): AgentCliStatusCommand | undefined | Promise<AgentCliStatusCommand | undefined>;\n    read(output: AgentCliStatusOutput, observedAt: number): readonly AgentQuotaWindow[];\n}',
+  },
+  {
+    name: 'AgentCliQuotaSource',
+    declaration: 'export type AgentCliQuotaSource = {\n    readonly kind: \'requests\';\n} | AgentCliQuotaCommand;',
+  },
+  {
+    name: 'AgentCliRole',
+    declaration: 'export type AgentCliRole = \'route\' | \'subagent\';',
   },
   {
     name: 'AgentCliStatusCommand',
@@ -8075,6 +8144,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AgentPresetRow',
     declaration: 'export interface AgentPresetRow {\n    readonly id: string;\n    readonly isDefault: boolean;\n    readonly name?: string;\n    readonly description?: string;\n    readonly broken?: string;\n}',
+  },
+  {
+    name: 'AgentQuotaReport',
+    declaration: 'export type AgentQuotaReport = {\n    readonly state: \'pending\';\n} | {\n    readonly state: \'reported\';\n    readonly windows: readonly AgentQuotaWindow[];\n} | {\n    readonly state: \'unreported\';\n};',
+  },
+  {
+    name: 'AgentQuotaState',
+    declaration: 'export type AgentQuotaState = \'ok\' | \'warning\' | \'reached\';',
+  },
+  {
+    name: 'AgentQuotaView',
+    declaration: 'export interface AgentQuotaView {\n    readonly source: AgentCliQuotaSource[\'kind\'];\n    readonly report: AgentQuotaReport;\n}',
+  },
+  {
+    name: 'AgentQuotaWindow',
+    declaration: 'export interface AgentQuotaWindow {\n    readonly window: AgentQuotaWindowKind;\n    readonly used?: number;\n    readonly resetsAt?: number;\n    readonly state: AgentQuotaState;\n    readonly observedAt: number;\n}',
+  },
+  {
+    name: 'AgentQuotaWindowKind',
+    declaration: 'export type AgentQuotaWindowKind = \'five-hour\' | \'weekly\' | \'weekly-model\' | \'other\';',
   },
   {
     name: 'AgentResolver',
@@ -11793,6 +11882,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PostToolDecision = {\n    kind: \'accept\';\n    content?: ContentBlock[];\n    value?: never;\n    additionalContexts?: UserMessage[];\n} | {\n    kind: \'accept\';\n    value: JsonValue;\n    content?: never;\n    additionalContexts?: UserMessage[];\n} | {\n    kind: \'block\';\n    feedback: ContentBlock[];\n    info?: ToolErrorInfo;\n    additionalContexts?: UserMessage[];\n};',
   },
   {
+    name: 'PowerInhibitBackend',
+    declaration: 'export interface PowerInhibitBackend {\n    readonly name: string;\n    acquire(reason: string, onLost: (cause: Error) => void): Promise<PowerInhibitLock>;\n}',
+  },
+  {
+    name: 'PowerInhibitLock',
+    declaration: 'export interface PowerInhibitLock {\n    release(): Promise<void>;\n}',
+  },
+  {
+    name: 'PowerInhibitState',
+    declaration: 'export type PowerInhibitState = \'disabled\' | \'unsupported\' | \'idle\' | \'active\' | \'failed\';',
+  },
+  {
     name: 'PreparedAdapterCall',
     declaration: 'export interface PreparedAdapterCall {\n    readonly model: LlmResolvedModelInfo;\n    stream(options: GenerateOptions): AsyncIterable<StreamChunk>;\n}',
   },
@@ -13854,7 +13955,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SubagentResult',
-    declaration: 'export interface SubagentResult {\n    readonly output: readonly ContentBlock[];\n    readonly diagnostic?: string;\n    readonly stopReason: SubagentStopReason;\n}',
+    declaration: 'export interface SubagentResult {\n    readonly output: readonly ContentBlock[];\n    readonly diagnostic?: string;\n    readonly stopReason: SubagentStopReason;\n    readonly usage?: SubagentUsage;\n}',
   },
   {
     name: 'SubagentRun',
@@ -13899,6 +14000,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SubagentStopReasonMap',
     declaration: 'export interface SubagentStopReasonMap {\n    completed: \'completed\';\n    aborted: \'aborted\';\n    error: \'error\';\n    \'max-tokens\': \'max-tokens\';\n    refusal: \'refusal\';\n}',
+  },
+  {
+    name: 'SubagentUsage',
+    declaration: 'export interface SubagentUsage {\n    readonly inputTokens?: number;\n    readonly outputTokens?: number;\n}',
   },
   {
     name: 'SubprocessCollect',
@@ -15082,7 +15187,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WorktreeCleanup',
-    declaration: 'export interface WorktreeCleanup {\n    readonly revision: number;\n    readonly status: \'scheduled\' | \'retained\' | \'removed\' | \'failed\';\n}',
+    declaration: 'export interface WorktreeCleanup {\n    readonly revision: number;\n    readonly status: \'scheduled\' | \'retained\' | \'removed\' | \'failed\';\n    readonly retention?: WorktreeRetention;\n}',
   },
   {
     name: 'WorktreeRemoteBranches',
@@ -15091,6 +15196,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorktreeRemoteDefault',
     declaration: 'export interface WorktreeRemoteDefault extends WorktreeBaseBranch {\n    readonly remote: string;\n}',
+  },
+  {
+    name: 'WorktreeRetention',
+    declaration: 'export interface WorktreeRetention {\n    readonly reason: \'ignored-files\';\n    readonly sample: readonly string[];\n}',
   },
   {
     name: 'WorktreeSource',

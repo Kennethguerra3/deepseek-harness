@@ -242,10 +242,13 @@ const SERVICE_ROLES: ServiceRole[] = [
   {
     key: 'agentAccounts',
     pkg: 'agent-accounts',
-    title: 'Sign-in status of product subagent CLIs',
+    title: 'Sign-in status of agent CLIs',
     mode: 'service',
-    consumers: ['subagent-claude-code', 'subagent-codex', 'subagent-antigravity', 'subagent-acp-agents', 'client-ui-settings-agent-accounts'],
-    note: 'Runs the read-only status command of each Claude Code, Codex, or Antigravity CLI a product subagent provider registers, serves the result to Settings through one owner-only Remote, and explains a failed run with the sign-in command when a new check reports no sign-in; it never signs a CLI in or out.',
+    consumers: [
+      'subagent-claude-code', 'subagent-codex', 'subagent-antigravity', 'subagent-acp-agents', 'llm-claude-code', 'llm-agent-cli',
+      'llm-codex', 'agent-cli-catalog', 'client-ui-settings-agent-accounts',
+    ],
+    note: 'Runs the read-only status command of each agent CLI that a product subagent provider or a model route over an agent CLI registers, and of each CLI the agent CLI catalog lists while no plugin of that product registers it; serves the result to Settings through one owner-only Remote, and explains a failed run with the sign-in command when a new check reports no sign-in; it never signs a CLI in or out.',
   },
   {
     key: 'connectors',
@@ -782,6 +785,22 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Product usage event sender',
     mode: 'service',
     note: 'Exports explicitly submitted analytics events through OTLP/HTTP; mounting alone collects nothing.',
+  },
+  {
+    key: 'powerInhibit',
+    pkg: 'power-inhibit',
+    title: 'Sleep hold during agent runs',
+    mode: 'seam',
+    implementations: ['power-inhibit-native'],
+    consumers: ['client-ui-settings-power'],
+    note: 'Keeps the Host computer out of automatic sleep while an agent runs and waits for no person, through the one platform backend that registers; off by default and switched live through its `enabled` setting.',
+  },
+  {
+    key: 'powerInhibitUi',
+    pkg: 'client-ui-settings-power',
+    title: 'Sleep hold settings Remote',
+    mode: 'service',
+    note: 'Streams the hold state from `ctx.powerInhibit` to the General settings row that turns the hold on and off.',
   },
 
   {

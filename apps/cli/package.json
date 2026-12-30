@@ -119,6 +119,7 @@
     "@deepseek-ai/dsh-office-frame-forwarding-bundle": "workspace:*",
     "@deepseek-ai/dsh-session-auto-resume": "workspace:*",
     "@deepseek-ai/dsh-client-ui-exec-host": "workspace:*",
+    "@deepseek-ai/dsh-llm-agent-cli": "workspace:*",
     "@deepseek-ai/dsh-llm-claude-code": "workspace:*",
     "@deepseek-ai/dsh-subagent-antigravity": "workspace:*",
     "@deepseek-ai/dsh-subagent-acp-agents": "workspace:*"
