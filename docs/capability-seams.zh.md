@@ -57,6 +57,7 @@ flowchart LR
   pkg_subagent_claude_code["subagent-claude-code"]
   pkg_subagent_codex["subagent-codex"]
   pkg_subagent_antigravity["subagent-antigravity"]
+  pkg_subagent_acp_agents["subagent-acp-agents"]
   pkg_client_ui_settings_agent_accounts["client-ui-settings-agent-accounts"]
   pkg_client_ui_connectors["client-ui-connectors"]
   svc_connectors["ctx.connectors<br/>Custom MCP servers on the Connectors tab"]
@@ -588,6 +589,7 @@ flowchart LR
   pkg_storage_sqlite --> svc_storage
   pkg_subagent --> svc_subagents
   pkg_subagent_acp --> svc_subagents
+  pkg_subagent_acp_agents --> svc_subagents
   pkg_subagent_antigravity --> svc_subagents
   pkg_subagent_claude_code --> svc_subagents
   pkg_subagent_codex --> svc_subagents
@@ -622,6 +624,7 @@ flowchart LR
   svc_actionCards --> pkg_client_ui_action_cards
   svc_actionCards --> pkg_creation_recommendations
   svc_agentAccounts --> pkg_client_ui_settings_agent_accounts
+  svc_agentAccounts --> pkg_subagent_acp_agents
   svc_agentAccounts --> pkg_subagent_antigravity
   svc_agentAccounts --> pkg_subagent_claude_code
   svc_agentAccounts --> pkg_subagent_codex
@@ -791,6 +794,7 @@ flowchart LR
   svc_subprocess --> pkg_bash_sandbox
   svc_subprocess --> pkg_lsp_stdio
   svc_subprocess --> pkg_subagent_acp
+  svc_subprocess --> pkg_subagent_acp_agents
   svc_subprocess --> pkg_subagent_antigravity
   svc_subprocess --> pkg_subagent_claude_code
   svc_subprocess --> pkg_subagent_codex
@@ -868,7 +872,7 @@ flowchart LR
 | `ctx.pluginManager` | `core` | [`plugin-manager`](../packages/boot/plugin-manager) | - | [`plugin-manager`](../packages/boot/plugin-manager) | - | 与 CLI 共享 profile 包操作，并向 Web 和 Agent 调用方分别报告持久状态与运行状态。 |
 | `ctx.connectorAccounts` | `service` | [`client-ui-connector-account`](../packages/client/ui-connector-account) | - | - | - | 保存 CLI 应用插件和 MCP 连接器注册的账号，并通过一个 Remote 把 Host 算好的展示内容提供给插件页；授权页和提示只出现在发起操作的浏览器中。 |
 | `ctx.cliAccounts` | `service` | [`cli-account`](../packages/connector/cli-account) | - | - | - | 保存每个 CLI 应用插件注册的内容：把 CLI 的绝对路径加入必需的运行时上下文，通过有时限的命令让插件的账号操作一次只执行一个，并在 `ctx.connectorAccounts` 这个注册表已加载时把账号注册进去。 |
-| `ctx.agentAccounts` | `service` | [`agent-accounts`](../packages/subagent/agent-accounts) | - | [`subagent-claude-code`](../packages/subagent/subagent-claude-code), [`subagent-codex`](../packages/subagent/subagent-codex), [`subagent-antigravity`](../packages/subagent/subagent-antigravity), [`client-ui-settings-agent-accounts`](../packages/client/ui-settings-agent-accounts) | - | 运行产品子智能体提供方注册的每个 Claude Code、Codex 或 Antigravity CLI 的只读状态命令，通过一个仅限所有者的 Remote 把结果提供给设置页，并在新的检查报告未登录时用登录命令解释失败的运行；它从不让 CLI 登录或退出。 |
+| `ctx.agentAccounts` | `service` | [`agent-accounts`](../packages/subagent/agent-accounts) | - | [`subagent-claude-code`](../packages/subagent/subagent-claude-code), [`subagent-codex`](../packages/subagent/subagent-codex), [`subagent-antigravity`](../packages/subagent/subagent-antigravity), [`subagent-acp-agents`](../packages/subagent/subagent-acp-agents), [`client-ui-settings-agent-accounts`](../packages/client/ui-settings-agent-accounts) | - | 运行产品子智能体提供方注册的每个 Claude Code、Codex 或 Antigravity CLI 的只读状态命令，通过一个仅限所有者的 Remote 把结果提供给设置页，并在新的检查报告未登录时用登录命令解释失败的运行；它从不让 CLI 登录或退出。 |
 | `ctx.connectors` | `service` | [`client-ui-connectors`](../packages/experimental/client-ui-connectors) | - | - | - | 把 profile 组合中的 MCP 服务器行以流的形式提供给“连接器”标签，并把每次保存、删除和开关作为一次 Host 操作，依次经过配置编辑器、插件管理器、凭据服务和 MCP 管理器；在 `ctx.mcpAccounts` 这个服务已加载时，把每个已开启的 OAuth 服务器行的账号注册进去。 |
 | `ctx.execHostOption` | `service` | [`client-ui-exec-host`](../packages/experimental/client-ui-exec-host) | - | [`client-ui-exec-host`](../packages/experimental/client-ui-exec-host) | - | 为执行主机上文件夹对应的工作区提供服务：跟踪已注册的执行主机，列出某台主机的目录，在该主机上检查文件夹（不列出其内容）之后为它创建本地工作区目录，并通过 `ctx.execHostPolicy` 在该工作区的每个新会话上记录这台主机和文件夹；该服务不联系任何主机。 |
 | `ctx.pluginMarket` | `core` | [`plugin-market`](../packages/boot/plugin-market) | - | [`client-ui-plugin-market`](../packages/client/ui-plugin-market), [`plugin-market`](../packages/boot/plugin-market) | - | 获取并校验用户配置的索引源；安装通过插件管理器完成。 |
@@ -969,7 +973,7 @@ flowchart LR
 | `ctx.schedule` | `core` | [`schedule`](../packages/schedule/schedule) | - | - | - | 独立于 Session 的加载状态存储任务，并将到期消息排入每个任务的目标 Session。 |
 | `ctx.goals` | `core` | [`goal`](../packages/goal/goal) | - | - | - | 从会话日志折叠带修订版本的目标状态，并将实时延续激活保留在进程本地。 |
 | `ctx.ssh` | `core` | [`ssh`](../packages/ssh/ssh) | - | [`fs-ssh`](../packages/ssh/fs-ssh), [`subprocess-ssh`](../packages/ssh/subprocess-ssh), [`sandbox-ssh`](../packages/ssh/sandbox-ssh) | - | 负责一条经过认证的 OpenSSH 连接、已安装辅助程序身份、独立程序流，以及配套远端提供方的断连清理。 |
-| `ctx.subprocess` | `seam` | [`subprocess`](../packages/subprocess/subprocess) | [`subprocess-local`](../packages/subprocess/subprocess-local), [`subprocess-ssh`](../packages/ssh/subprocess-ssh) | [`bash-local`](../packages/shell/bash-local), [`bash-sandbox`](../packages/shell/bash-sandbox), [`terminal-bash`](../packages/terminal/terminal-bash), [`lsp-stdio`](../packages/lsp/lsp-stdio), [`subagent-acp`](../packages/subagent/subagent-acp), [`subagent-codex`](../packages/subagent/subagent-codex), [`subagent-claude-code`](../packages/subagent/subagent-claude-code), [`subagent-antigravity`](../packages/subagent/subagent-antigravity) | - | Bash 执行器、PTY shell 后端、LSP Host，以及进程外 ACP、Codex、Claude Code 和 Antigravity subagent 后端都通过 ctx.subprocess 执行 spawn；该服务负责进程坐标、进程树／会话生命周期、stdio 处置、终端机制和 kill 升级。 |
+| `ctx.subprocess` | `seam` | [`subprocess`](../packages/subprocess/subprocess) | [`subprocess-local`](../packages/subprocess/subprocess-local), [`subprocess-ssh`](../packages/ssh/subprocess-ssh) | [`bash-local`](../packages/shell/bash-local), [`bash-sandbox`](../packages/shell/bash-sandbox), [`terminal-bash`](../packages/terminal/terminal-bash), [`lsp-stdio`](../packages/lsp/lsp-stdio), [`subagent-acp`](../packages/subagent/subagent-acp), [`subagent-codex`](../packages/subagent/subagent-codex), [`subagent-claude-code`](../packages/subagent/subagent-claude-code), [`subagent-antigravity`](../packages/subagent/subagent-antigravity), [`subagent-acp-agents`](../packages/subagent/subagent-acp-agents) | - | Bash 执行器、PTY shell 后端、LSP Host，以及进程外 ACP、Codex、Claude Code 和 Antigravity subagent 后端都通过 ctx.subprocess 执行 spawn；该服务负责进程坐标、进程树／会话生命周期、stdio 处置、终端机制和 kill 升级。 |
 | `ctx.shell` | `seam` | [`shell`](../packages/shell/shell) | [`bash-local`](../packages/shell/bash-local), [`bash-sandbox`](../packages/shell/bash-sandbox), [`pwsh-local`](../packages/shell/pwsh-local) | [`tool-bash`](../packages/shell/tool-bash), [`tool-pwsh`](../packages/shell/tool-pwsh), [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex) | - | 面向模型的 shell 工具和钩子桥接消费此 seam；沙箱、远程或 PowerShell 执行器可以替换 bash-local，而无需改动这些消费方。 |
 | `ctx.shellEnv` | `core` | [`shell-env`](../packages/shell/shell-env) | - | [`tool-bash`](../packages/shell/tool-bash), [`tool-pwsh`](../packages/shell/tool-pwsh) | - | 插件声明限定于 effect 作用域的 DSH_* 事实；每个 shell 工具在每次执行时收集一份可信快照，其执行器据此重建命名空间。 |
 | `ctx.terminals` | `seam` | [`terminal`](../packages/terminal/terminal) | [`terminal-bash`](../packages/terminal/terminal-bash), [`terminal-panel`](../packages/experimental/terminal-panel) | [`tool-terminal`](../packages/experimental/tool-terminal) | - | 注册表负责精确到 Agent 的会话身份和清理；后端负责终端机制，tool-terminal 则提供限定于所有者作用域的模型接口。 |
@@ -980,7 +984,7 @@ flowchart LR
 | `ctx.ptcRuntime` | `seam` | [`ptc-runtime`](../packages/ptc-runtime/ptc-runtime) | [`ptc-runtime-node`](../packages/ptc-runtime/ptc-runtime-node) | [`tool-registry-ptc`](../packages/core/tool-registry-ptc) | - | 使用 Host 提供的异步绑定运行程序。PTC 工具注册表绑定 agent 可用的工具。 |
 | `ctx.fs` | `seam` | [`fs`](../packages/fs/fs) | [`fs-local`](../packages/fs/fs-local), [`fs-sandbox`](../packages/fs/fs-sandbox), [`fs-ssh`](../packages/ssh/fs-ssh) | [`tool-fs`](../packages/fs/tool-fs) | [`fs-observation-policy`](../packages/fs/fs-observation-policy) | tool-fs 通过 ctx.fs 执行读取／写入／编辑；fs-sandbox 按共享沙箱模式限制变更；fs-observation-policy 通过 fs/* 事件门禁贡献基于观测状态的检查。 |
 | `ctx.compaction` | `seam` | [`compaction`](../packages/compaction/compaction) | [`compaction-basic`](../packages/compaction/compaction-basic) | [`compaction-basic`](../packages/compaction/compaction-basic) | - | 基础后端消费步骤后的压力事件和失败请求恢复事件；不存在面向模型的压缩工具。 |
-| `ctx.subagents` | `seam` | [`subagent`](../packages/subagent/subagent) | [`subagent-spawn-in-process`](../packages/subagent/subagent-spawn-in-process), [`subagent-fork-in-process`](../packages/subagent/subagent-fork-in-process), [`subagent-acp`](../packages/subagent/subagent-acp), [`subagent-codex`](../packages/subagent/subagent-codex), [`subagent-claude-code`](../packages/subagent/subagent-claude-code), [`subagent-antigravity`](../packages/subagent/subagent-antigravity), [`subagent-dsh-sdk`](../packages/subagent/subagent-dsh-sdk) | [`tool-subagent`](../packages/subagent/tool-subagent), [`tool-subagent-control`](../packages/subagent/tool-subagent-control) | - | 提供方准备本地子智能体或执行外部任务，同一个 activation 管理器管理两者的生命周期。委派工具选择后端，控制工具向本地子智能体发送后续消息。 |
+| `ctx.subagents` | `seam` | [`subagent`](../packages/subagent/subagent) | [`subagent-spawn-in-process`](../packages/subagent/subagent-spawn-in-process), [`subagent-fork-in-process`](../packages/subagent/subagent-fork-in-process), [`subagent-acp`](../packages/subagent/subagent-acp), [`subagent-codex`](../packages/subagent/subagent-codex), [`subagent-claude-code`](../packages/subagent/subagent-claude-code), [`subagent-antigravity`](../packages/subagent/subagent-antigravity), [`subagent-acp-agents`](../packages/subagent/subagent-acp-agents), [`subagent-dsh-sdk`](../packages/subagent/subagent-dsh-sdk) | [`tool-subagent`](../packages/subagent/tool-subagent), [`tool-subagent-control`](../packages/subagent/tool-subagent-control) | - | 提供方准备本地子智能体或执行外部任务，同一个 activation 管理器管理两者的生命周期。委派工具选择后端，控制工具向本地子智能体发送后续消息。 |
 | `ctx.speechToText` | `seam` | [`experimental-speech-to-text`](../packages/experimental/speech-to-text) | [`experimental-speech-to-text-sensevoice`](../packages/experimental/speech-to-text-sensevoice) | [`experimental-api-speech-to-text`](../packages/experimental/api-speech-to-text) | - | 路由显式选择的识别器；浏览器使用带认证的 Remote，并在提交前将转写保留在草稿中。 |
 | `ctx.textToSpeech` | `seam` | [`text-to-speech`](../packages/experimental/text-to-speech) | [`text-to-speech-deepseek`](../packages/experimental/text-to-speech-deepseek) | [`read-aloud`](../packages/experimental/read-aloud) | - | 把文本路由到配置的合成器并流式返回其 PCM；朗读 Remote 是使用方。 |
 | `ctx.agentTeams` | `core` | [`agent-team`](../packages/team/agent-team) | - | [`tool-agent-team`](../packages/team/tool-agent-team) | - | 负责子代理树共享的任务 DAG；tool-agent-team 提供任务控制工具。 |

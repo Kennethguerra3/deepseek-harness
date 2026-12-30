@@ -8002,7 +8002,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AgentAccountStatus',
-    declaration: 'export type AgentAccountStatus = {\n    readonly state: \'signed-in\';\n    readonly method?: AgentAccountMethod;\n    readonly plan?: string;\n} | {\n    readonly state: \'signed-out\';\n} | {\n    readonly state: \'unknown\';\n};',
+    declaration: 'export type AgentAccountStatus = {\n    readonly state: \'signed-in\';\n    readonly method?: AgentAccountMethod;\n    readonly plan?: string;\n} | {\n    readonly state: \'signed-out\';\n} | {\n    readonly state: \'not-installed\';\n} | {\n    readonly state: \'unverifiable\';\n} | {\n    readonly state: \'unknown\';\n};',
   },
   {
     name: 'AgentAccountsView',
